@@ -5,14 +5,14 @@
 
 `ValorantReplayParser` reads VALORANT replay files (`.vrf`) and emits native decoded events and replay metadata. It is a narrow, VALORANT-specific parser, not a general Unreal Engine replay parser.
 
-The NuGet release `0.1.0-alpha.2` is experimental. Replay formats and the public API may change as the reverse-engineered format understanding improves. A replay version passing the compatibility checks does not mean every gameplay feature in that replay is decoded. See the [release notes and migration guide](https://github.com/michel-giehl/ValorantReplayParser/blob/main/CHANGELOG.md) before upgrading from `0.1.0-alpha.1`.
+The NuGet release `0.1.0-alpha.3` is experimental. Replay formats and the public API may change as the reverse-engineered format understanding improves. A replay version passing the compatibility checks does not mean every gameplay feature in that replay is decoded. See the [release notes and migration guide](https://github.com/michel-giehl/ValorantReplayParser/blob/main/CHANGELOG.md) before upgrading from `0.1.0-alpha.2`.
 
 ## Requirements and installation
 
 The package targets `net10.0`; consumers need the .NET 10 runtime. Building this repository requires the .NET 10 SDK. Install the prerelease with:
 
 ```powershell
-dotnet add package ValorantReplayParser --version 0.1.0-alpha.2
+dotnet add package ValorantReplayParser --version 0.1.0-alpha.3
 ```
 
 ## Read a replay

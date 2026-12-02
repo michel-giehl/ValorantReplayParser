@@ -1,6 +1,8 @@
 # Release notes
 
-## Unreleased
+## 0.1.0-alpha.3
+
+Changes since the published `0.1.0-alpha.2` package. This is an experimental .NET 10 release with public API changes.
 
 ### Added
 
