@@ -5,14 +5,14 @@
 
 `ValorantReplayParser` reads VALORANT replay files (`.vrf`) and emits native decoded events and replay metadata. It is a narrow, VALORANT-specific parser, not a general Unreal Engine replay parser.
 
-The NuGet release `0.1.0-alpha.2` is experimental. Replay formats and the public API may change as the reverse-engineered format understanding improves. A replay version passing the compatibility checks does not mean every gameplay feature in that replay is decoded. See the [release notes and migration guide](https://github.com/michel-giehl/ValorantReplayParser/blob/main/CHANGELOG.md) before upgrading from `0.1.0-alpha.1`.
+The NuGet release `0.1.0-alpha.3` is experimental. Replay formats and the public API may change as the reverse-engineered format understanding improves. A replay version passing the compatibility checks does not mean every gameplay feature in that replay is decoded. See the [release notes and migration guide](https://github.com/michel-giehl/ValorantReplayParser/blob/main/CHANGELOG.md) before upgrading from `0.1.0-alpha.2`.
 
 ## Requirements and installation
 
 The package targets `net10.0`; consumers need the .NET 10 runtime. Building this repository requires the .NET 10 SDK. Install the prerelease with:
 
 ```powershell
-dotnet add package ValorantReplayParser --version 0.1.0-alpha.2
+dotnet add package ValorantReplayParser --version 0.1.0-alpha.3
 ```
 
 ## Read a replay
@@ -158,11 +158,14 @@ The full reader requires replay version `5.3.2`, game network protocol version `
 - `++Ares-Core+release-13.08`
 - `++Ares-Core+release-13.09`
 - `++Ares-Core+release-china-13.09`
+- `++Ares-Core+release-13.10`
+- `++Ares-Core+release-13.11`
 
 An unregistered branch or a mismatch in the replay, protocol, or Unreal versions is unsupported. The reader fails early rather than trying a guessed compatibility path. These version checks establish compatibility with the parser's known container and transform layout, not complete gameplay-semantic coverage.
 The China 13.05 transform has recovered payload-vector tests; a complete China replay fixture is not included in this repository.
 The China 13.09 transform was recovered from a China 13.09 replay by known plaintext and has payload-vector tests; that replay is not included in this repository.
 The global 13.08 transform is verified against native executable outputs; a complete 13.08 replay fixture is not included in this repository.
+The global 13.11 transform was recovered from a 13.11 replay by known plaintext against 13.10 replays and has payload-vector tests; that replay is not included in this repository.
 
 Within those explicitly supported branches, descriptors and custom decoders may register release boundaries. A boundary applies from that VALORANT release forward until another boundary replaces it. This is intended for known semantic changes such as shifted field handles; it does not make an unknown branch or wire format supported.
 

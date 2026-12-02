@@ -1,11 +1,14 @@
 # Release notes
 
-## Unreleased
+## 0.1.0-alpha.3
+
+Changes since the published `0.1.0-alpha.2` package. This is an experimental .NET 10 release with public API changes.
 
 ### Added
 
 - Payload transform for `++Ares-Core+release-china-13.09`.
 - Payload transform for `++Ares-Core+release-13.10`.
+- Payload transform for `++Ares-Core+release-13.11`, recovered from a 13.11 replay by known plaintext.
 - Combat reports decode on 13.10, which added `DamageIcon` after `DamageType` in every combat interaction and moved
   every later handle. `CombatInteractionUpdate.DamageIcon` exposes the new object reference.
 - Damage and temporary-death RPCs select the 13.10 damage-response layout, including `DamageIcon` and shifted
