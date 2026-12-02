@@ -152,6 +152,7 @@ public class ValorantSeededTransformTests
     [TestCase("++Ares-Core+release-13.06", 65)]
     [TestCase("++Ares-Core+release-13.08", 65)]
     [TestCase("++Ares-Core+release-13.10", 65)]
+    [TestCase("++Ares-Core+release-13.11", 65)]
     public void Apply_WithExplicitBitCount_ConsumesOnlyRequestedPayloadBits(string replayVersion, int bitCount)
     {
         var bytes = Convert.FromHexString(PayloadHex);
@@ -224,6 +225,8 @@ public class ValorantSeededTransformTests
         Assert.That(registry.GetRequired("++Ares-Core+release-13.06"), Is.Not.Null);
         Assert.That(registry.GetRequired("++Ares-Core+release-13.08").SupportedReplayVersions,
             Is.EqualTo(new[] { "++Ares-Core+release-13.08" }));
+        Assert.That(registry.GetRequired("++Ares-Core+release-13.11").SupportedReplayVersions,
+            Is.EqualTo(new[] { "++Ares-Core+release-13.11" }));
     }
 
     [Test]
@@ -251,21 +254,8 @@ public class ValorantSeededTransformTests
         int bitCount,
         uint seed,
         string ciphertextHex,
-        string plaintextHex)
-    {
-        var payload = new BitArchiveReader(Convert.FromHexString(ciphertextHex), bitCount);
-        var transform = PayloadTransformRegistry.CreateDefault()
-            .GetRequired("++Ares-Core+release-china-13.05");
-        var output = new byte[transform.GetOutputByteCount(bitCount)];
-
-        transform.Apply(payload, bitCount, seed, output);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(Convert.ToHexString(output), Is.EqualTo(plaintextHex));
-            Assert.That(payload.AtEnd, Is.True);
-        });
-    }
+        string plaintextHex) =>
+        AssertRecoveredVector("++Ares-Core+release-china-13.05", bitCount, seed, ciphertextHex, plaintextHex);
 
     // Recovered from a China 13.09 replay; plaintexts match the same export groups in global 13.09 replays.
     [TestCase(9, 11u, "3200", "0000")]
@@ -275,11 +265,31 @@ public class ValorantSeededTransformTests
         int bitCount,
         uint seed,
         string ciphertextHex,
+        string plaintextHex) =>
+        AssertRecoveredVector("++Ares-Core+release-china-13.09", bitCount, seed, ciphertextHex, plaintextHex);
+
+    // Recovered from a global 13.11 replay; plaintexts match the same export groups in global 13.10 replays.
+    [TestCase(9, 11u, "3900", "0000")]
+    [TestCase(26, 254u, "5577AA01", "90040200")]
+    [TestCase(47, 1971u, "88D27F30551C", "100CA2613000")]
+    [TestCase(122, 1788u, "2200F009813A2C181C1BE4920C176E03", "10841100000048959101000000000000")]
+    [TestCase(153, 397u, "0002310000D400329094422931C008001FC90C01", "0C80400600001080000000001480400600000000")]
+    public void Release13_11_ProducesRecoveredKnownVectors(
+        int bitCount,
+        uint seed,
+        string ciphertextHex,
+        string plaintextHex) =>
+        AssertRecoveredVector("++Ares-Core+release-13.11", bitCount, seed, ciphertextHex, plaintextHex);
+
+    private static void AssertRecoveredVector(
+        string replayVersion,
+        int bitCount,
+        uint seed,
+        string ciphertextHex,
         string plaintextHex)
     {
         var payload = new BitArchiveReader(Convert.FromHexString(ciphertextHex), bitCount);
-        var transform = PayloadTransformRegistry.CreateDefault()
-            .GetRequired("++Ares-Core+release-china-13.09");
+        var transform = PayloadTransformRegistry.CreateDefault().GetRequired(replayVersion);
         var output = new byte[transform.GetOutputByteCount(bitCount)];
 
         transform.Apply(payload, bitCount, seed, output);
