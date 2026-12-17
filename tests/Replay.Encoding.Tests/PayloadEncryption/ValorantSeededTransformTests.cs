@@ -153,6 +153,7 @@ public class ValorantSeededTransformTests
     [TestCase("++Ares-Core+release-13.08", 65)]
     [TestCase("++Ares-Core+release-13.10", 65)]
     [TestCase("++Ares-Core+release-13.11", 65)]
+    [TestCase("++Ares-Core+release-china-13.11", 65)]
     public void Apply_WithExplicitBitCount_ConsumesOnlyRequestedPayloadBits(string replayVersion, int bitCount)
     {
         var bytes = Convert.FromHexString(PayloadHex);
@@ -227,6 +228,8 @@ public class ValorantSeededTransformTests
             Is.EqualTo(new[] { "++Ares-Core+release-13.08" }));
         Assert.That(registry.GetRequired("++Ares-Core+release-13.11").SupportedReplayVersions,
             Is.EqualTo(new[] { "++Ares-Core+release-13.11" }));
+        Assert.That(registry.GetRequired("++Ares-Core+release-china-13.11").SupportedReplayVersions,
+            Is.EqualTo(new[] { "++Ares-Core+release-china-13.11" }));
     }
 
     [Test]
@@ -280,6 +283,20 @@ public class ValorantSeededTransformTests
         string ciphertextHex,
         string plaintextHex) =>
         AssertRecoveredVector("++Ares-Core+release-13.11", bitCount, seed, ciphertextHex, plaintextHex);
+
+    // Recovered from a China 13.11 replay; plaintexts match the same export groups in global 13.11 replays.
+    [TestCase(9, 11u, "EB01", "0000")]
+    [TestCase(26, 782u, "7CA7CC00", "14040000")]
+    [TestCase(33, 1007u, "97E8AEAD01", "0420000000")]
+    [TestCase(47, 533u, "EE3747A12E00", "100CA2613000")]
+    [TestCase(74, 624u, "64CE19FA957B2F15C201", "3020003820003C040200")]
+    [TestCase(105, 5667u, "B7D242C030CDC842096999AA9001", "1420002820003020003820000000")]
+    public void China13_11_ProducesRecoveredKnownVectors(
+        int bitCount,
+        uint seed,
+        string ciphertextHex,
+        string plaintextHex) =>
+        AssertRecoveredVector("++Ares-Core+release-china-13.11", bitCount, seed, ciphertextHex, plaintextHex);
 
     private static void AssertRecoveredVector(
         string replayVersion,
