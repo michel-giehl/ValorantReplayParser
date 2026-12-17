@@ -1,5 +1,11 @@
 # Release notes
 
+## Unreleased
+
+### Added
+
+- Payload transform for `++Ares-Core+release-china-13.11`, recovered from a China 13.11 replay by known plaintext.
+
 ## 0.1.0-alpha.3
 
 Changes since the published `0.1.0-alpha.2` package. This is an experimental .NET 10 release with public API changes.
