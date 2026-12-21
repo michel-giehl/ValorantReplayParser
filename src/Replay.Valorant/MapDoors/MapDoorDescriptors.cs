@@ -15,6 +15,10 @@ public sealed class MapDoorDescriptor(string path) : ExportGroupDescriptor<MapDo
     public const string LotusDoor = "/Game/Maps/Jam/Drawbridge.Drawbridge_C";
     public const string LotusSwitch = "/Game/Maps/Jam/Switch_HiddenTemple.Switch_HiddenTemple_C";
     public const string LotusWall = "/Game/Interactable/WallPlates/RespawningWallPlate.RespawningWallPlate_C";
+    /// <summary>Bind, Breeze and Fracture proximity doors: closed at rest, open while someone stands near (13.11).</summary>
+    /// <summary>Ascent's A Heaven window: a wall-plate layout with its own function table (13.11).</summary>
+    public const string Destructible = "/Game/Interactable/RespawningDestructible.RespawningDestructible_C";
+    public const string TimedDoor = "/Game/Interactable/TimedDoorEvac.TimedDoorEvac_C";
     public override string Path => path;
     public override ExportCategory Categories => ExportCategory.GameState;
     public override ExportGroupKind Kind => ExportGroupKind.Actor;
@@ -35,22 +39,23 @@ public sealed class MapDoorDescriptor(string path) : ExportGroupDescriptor<MapDo
 
     protected override void Configure()
     {
-        if (path is SummitDoor or SwitchDoor or LotusDoor)
+        if (path is SummitDoor or SwitchDoor or LotusDoor or TimedDoor)
         {
             AddPropertyHandle(17, "DoorState", x => x.DoorState).EnumRemainingBits();
             AddPropertyHandle(18, "Transition", x => x.Transition).EnumRemainingBits();
-            if (path != LotusDoor) AddPropertyHandle(16, "LocalDoorPos", x => x.LocalDoorPos).Float();
-            else
+            // TimedDoorEvac exports only DoorState and Transition (13.11).
+            if (path is SummitDoor or SwitchDoor) AddPropertyHandle(16, "LocalDoorPos", x => x.LocalDoorPos).Float();
+            else if (path == LotusDoor)
             {
                 AddPropertyHandle(19, "DoorOpenStartTime", x => x.DoorOpenStartTime).Float();
                 AddPropertyHandle(20, "DoorCloseStartTime", x => x.DoorCloseStartTime).Float();
                 AddPropertyHandle(24, "Rotated", x => x.Rotated).Bool();
             }
         }
-        else if (path is SummitTrigger or LotusWall)
+        else if (path is SummitTrigger or LotusWall or Destructible)
         {
             AddPropertyHandle(15, "IsAlive", x => x.IsAlive).Bool();
-            if (path == LotusWall) AddPropertyHandle(1, "bHidden", x => x.Hidden).Bool();
+            if (path is LotusWall or Destructible) AddPropertyHandle(1, "bHidden", x => x.Hidden).Bool();
         }
         else if (path is DoorSwitch or LotusSwitch)
         {
@@ -102,7 +107,8 @@ public static class MapDoorDescriptors
         ArgumentNullException.ThrowIfNull(catalog);
         foreach (var path in new[] { MapDoorDescriptor.SummitDoor, MapDoorDescriptor.SummitTrigger,
                      MapDoorDescriptor.SwitchDoor, MapDoorDescriptor.DoorSwitch, MapDoorDescriptor.LotusDoor,
-                     MapDoorDescriptor.LotusSwitch, MapDoorDescriptor.LotusWall })
+                     MapDoorDescriptor.LotusSwitch, MapDoorDescriptor.LotusWall, MapDoorDescriptor.TimedDoor,
+                     MapDoorDescriptor.Destructible })
             catalog.Add(new MapDoorDescriptor(path));
         var death = new MapDoorRpcParameters(MapDoorRpcParameters.DeathPath);
         catalog.Add(death);
@@ -121,6 +127,10 @@ public static class MapDoorDescriptors
             Empty(2, "MulticastRoundBegin", MapDoorDescriptor.SwitchDoor),
             Parameters(3, "PlayDoorSounds", MapDoorDescriptor.SwitchDoor),
             Parameters(4, "UpdateNavLinks", MapDoorDescriptor.SwitchDoor)]);
+        AddCache(MapDoorDescriptor.Destructible, [
+            Parameters(0, "OnDie", MapDoorDescriptor.Destructible, death),
+            Empty(1, "RoundBeginBroadcast", MapDoorDescriptor.Destructible)]);
+        AddCache(MapDoorDescriptor.TimedDoor, [Empty(0, "MulticastRoundBegin", MapDoorDescriptor.TimedDoor)]);
         foreach (var (path, off, on) in new[] { (MapDoorDescriptor.DoorSwitch, 2u, 3u), (MapDoorDescriptor.LotusSwitch, 4u, 5u) })
             AddCache(path, [Empty(0, " MulticastPlayAnimation", path), Empty(1, "MulticastResetAnimation", path),
                 Empty(off, "ToggleLightOff", path), Empty(on, "ToggleLightOn", path)]);
