@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- The default Oodle adapter rejects incomplete blocks before calling OozSharp and
+  handles stored and fill blocks with bounded managed writes. Compressed data
+  following a stored or fill block must start with a dictionary reset.
+
 ### Added
 
 - Payload transform for `++Ares-Core+release-china-13.11`, recovered from a China 13.11 replay by known plaintext.

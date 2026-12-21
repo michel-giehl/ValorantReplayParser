@@ -372,6 +372,19 @@ public class ValorantReplayReaderTests
     }
 
     [Test]
+    public void Read_IncompleteOodleBlock_IsReportedAsInvalidReplayData()
+    {
+        var archive = new FBinaryArchive(BuildReplayInfo(compressed: true, chunks:
+        [
+            HeaderChunk(BuildHeader()),
+            ReplayDataChunk(0, 10, BuildOodlePayload(2, [])),
+        ]));
+
+        var exception = Assert.Throws<InvalidReplayDataException>(() => new ValorantReplayReader().Read(archive));
+        Assert.That(exception!.InnerException, Is.TypeOf<OodleDecompressionException>());
+    }
+
+    [Test]
     public void Read_EncryptedReplayData_ThrowsInvalidReplayDataException()
     {
         var archive = new FBinaryArchive(BuildReplayInfo(
