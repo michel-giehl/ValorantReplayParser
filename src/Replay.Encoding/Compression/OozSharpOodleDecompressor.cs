@@ -47,35 +47,14 @@ public sealed class OozSharpOodleDecompressor : IOodleDecompressor
         var written = 0;
         while (written < outputSize)
         {
-            var size = Math.Min(BlockSize, outputSize - written);
-            var block = ReadBlock(source, size);
-            var consumed = block.Length;
-            if (block.Kind == BlockKind.Compressed)
+            var (kind, consumed, size) = ReadRun(source, outputSize - written, written == 0);
+            if (kind == BlockKind.Compressed)
             {
-                // Preserve the dictionary across consecutive compressed blocks. After a
-                // managed copy, OozSharp can only start again at a dictionary reset.
-                if (written != 0 && (source[0] & 0x80) == 0)
-                    throw new OodleDecompressionException("Oodle block requires unavailable dictionary history.");
-
-                while (size < outputSize - written)
-                {
-                    var nextSize = Math.Min(BlockSize, outputSize - written - size);
-                    var next = ReadBlock(source[consumed..], nextSize);
-                    if (next.Kind != BlockKind.Compressed)
-                        break;
-
-                    consumed += next.Length;
-                    size += nextSize;
-                }
-
-                if (size == outputSize - written && consumed != source.Length)
-                    throw new OodleDecompressionException("Unexpected trailing Oodle data.");
-
                 var decoded = _kraken.Decompress(source[..consumed], size);
                 if (decoded.Length != size)
                     throw new OodleDecompressionException($"Oodle decompressed {decoded.Length} bytes; expected {size}.");
 
-                if (written == 0 && size == outputSize)
+                if (size == outputSize)
                     return decoded;
 
                 output ??= new byte[outputSize];
@@ -84,11 +63,7 @@ public sealed class OozSharpOodleDecompressor : IOodleDecompressor
             else
             {
                 output ??= new byte[outputSize];
-                var destination = output.AsSpan(written, size);
-                if (block.Kind == BlockKind.Fill)
-                    destination.Fill(source[consumed - 1]);
-                else
-                    source.Slice(consumed - size, size).CopyTo(destination);
+                WriteUncompressedBlock(kind, source[..consumed], output.AsSpan(written, size));
             }
 
             source = source[consumed..];
@@ -102,6 +77,44 @@ public sealed class OozSharpOodleDecompressor : IOodleDecompressor
     }
 
     private enum BlockKind { Compressed, Stored, Fill }
+
+    private static void WriteUncompressedBlock(BlockKind kind, ReadOnlySpan<byte> block, Span<byte> destination)
+    {
+        if (kind == BlockKind.Fill)
+            destination.Fill(block[^1]);
+        else
+            block[^destination.Length..].CopyTo(destination);
+    }
+
+    // Keep consecutive compressed blocks together so OozSharp retains their dictionary.
+    // Stored and fill blocks are handled individually by the managed copy path.
+    private static (BlockKind Kind, int InputSize, int OutputSize) ReadRun(
+        ReadOnlySpan<byte> source, int remainingOutput, bool firstRun)
+    {
+        var size = Math.Min(BlockSize, remainingOutput);
+        var (kind, consumed) = ReadBlock(source, size);
+        if (kind != BlockKind.Compressed)
+            return (kind, consumed, size);
+
+        if (!firstRun && (source[0] & 0x80) == 0)
+            throw new OodleDecompressionException("Oodle block requires unavailable dictionary history.");
+
+        while (size < remainingOutput)
+        {
+            var nextSize = Math.Min(BlockSize, remainingOutput - size);
+            var next = ReadBlock(source[consumed..], nextSize);
+            if (next.Kind != BlockKind.Compressed)
+                break;
+
+            consumed += next.Length;
+            size += nextSize;
+        }
+
+        if (size == remainingOutput && consumed != source.Length)
+            throw new OodleDecompressionException("Unexpected trailing Oodle data.");
+
+        return (kind, consumed, size);
+    }
 
     // OozSharp 3.0.1 expects a complete Mermaid quantum on every iteration.
     // Never pass a partial quantum or a stored block to its unsafe decode loop.
