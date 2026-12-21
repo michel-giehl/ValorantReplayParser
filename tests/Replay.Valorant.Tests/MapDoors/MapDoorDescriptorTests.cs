@@ -10,6 +10,8 @@ public sealed class MapDoorDescriptorTests
 {
     [TestCase(MapDoorDescriptor.LotusWall, "Hidden", "bHidden", 1u)]
     [TestCase(MapDoorDescriptor.LotusWall, "IsAlive", "IsAlive", 15u)]
+    [TestCase(MapDoorDescriptor.Destructible, "Hidden", "bHidden", 1u)]
+    [TestCase(MapDoorDescriptor.Destructible, "IsAlive", "IsAlive", 15u)]
     [TestCase(MapDoorDescriptor.SummitTrigger, "IsAlive", "IsAlive", 15u)]
     [TestCase(MapDoorDescriptor.DoorSwitch, "HasPlayed", "HasPlayed", 16u)]
     [TestCase(MapDoorDescriptor.DoorSwitch, "IsDisabled", "IsDisabled", 17u)]
@@ -34,6 +36,8 @@ public sealed class MapDoorDescriptorTests
     [TestCase(MapDoorDescriptor.SummitDoor, "Transition", 18u, 2, 1)]
     [TestCase(MapDoorDescriptor.SwitchDoor, "Transition", 18u, 2, 0)]
     [TestCase(MapDoorDescriptor.LotusDoor, "Transition", 18u, 2, 1)]
+    [TestCase(MapDoorDescriptor.TimedDoor, "DoorState", 17u, 3, 3)]
+    [TestCase(MapDoorDescriptor.TimedDoor, "Transition", 18u, 2, 1)]
     public void NativeEnumsConsumeObservedBoundedWidths(string path, string field, uint handle, int bits, byte value)
     {
         var descriptor = new MapDoorDescriptor(path);
@@ -91,8 +95,14 @@ public sealed class MapDoorDescriptorTests
     {
         var catalog = new DescriptorCatalog();
         MapDoorDescriptors.AddTo(catalog);
-        Assert.That(catalog.ExportGroupDescriptors.OfType<MapDoorDescriptor>().Count(), Is.EqualTo(7));
-        Assert.That(catalog.ClassNetCacheDescriptors.Count, Is.EqualTo(5));
+        Assert.That(catalog.ExportGroupDescriptors.OfType<MapDoorDescriptor>().Count(), Is.EqualTo(9));
+        Assert.That(catalog.ClassNetCacheDescriptors.Count, Is.EqualTo(7));
+        Assert.That(new MapDoorDescriptor(MapDoorDescriptor.TimedDoor).Fields.Select(f => f.Handle), Is.EquivalentTo(new[] { 17u, 18u }));
+        Assert.That(catalog.ClassNetCacheDescriptors.Single(c => c.Path == MapDoorDescriptor.TimedDoor + "_ClassNetCache")
+            .FunctionFields.Single().Name, Is.EqualTo("MulticastRoundBegin"));
+        // The window's table starts with OnDie; the wall plate's starts with OnPhaseChangeEvent.
+        Assert.That(catalog.ClassNetCacheDescriptors.Single(c => c.Path == MapDoorDescriptor.Destructible + "_ClassNetCache")
+            .FunctionFields.Single(f => f.Handle == 0).Name, Is.EqualTo("OnDie"));
         foreach (var descriptor in catalog.ExportGroupDescriptors)
             Assert.That(((ExportGroupDescriptor)descriptor.CreatePayloadInstance()).Path, Is.EqualTo(descriptor.Path));
         foreach (var (path, off, on) in new[] { (MapDoorDescriptor.DoorSwitch, 2u, 3u), (MapDoorDescriptor.LotusSwitch, 4u, 5u) })
@@ -103,7 +113,7 @@ public sealed class MapDoorDescriptorTests
             Assert.That(cache.FunctionFields.Single(f => f.Handle == off).Name, Is.EqualTo("ToggleLightOff"));
             Assert.That(cache.FunctionFields.Single(f => f.Handle == on).Name, Is.EqualTo("ToggleLightOn"));
         }
-        foreach (var path in new[] { MapDoorDescriptor.SummitTrigger, MapDoorDescriptor.LotusWall })
+        foreach (var path in new[] { MapDoorDescriptor.SummitTrigger, MapDoorDescriptor.LotusWall, MapDoorDescriptor.Destructible })
         {
             var cache = catalog.ClassNetCacheDescriptors.Single(c => c.Path == path + "_ClassNetCache");
             var death = cache.FunctionFields.Single(f => f.Name == "OnDie");
