@@ -22,13 +22,7 @@ public static class WallPaths
         "/Game/Characters/Nox/S0/Ability_Q/GameObject_Nox_Wall.GameObject_Nox_Wall_C";
 }
 
-public interface IWallOwnedActor
-{
-    NetObjectReference? Owner { get; }
-    NetObjectReference? Instigator { get; }
-}
-
-public abstract class WallOwnedActorDescriptor<TDescriptor> : ExportGroupDescriptor<TDescriptor>, IWallOwnedActor
+public abstract class WallOwnedActorDescriptor<TDescriptor> : ExportGroupDescriptor<TDescriptor>
     where TDescriptor : WallOwnedActorDescriptor<TDescriptor>
 {
     public override ExportCategory Categories => ExportCategory.Ability;

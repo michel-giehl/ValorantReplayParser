@@ -28,6 +28,10 @@ public readonly record struct ActorOwnerReferences(uint? Owner, uint? Instigator
             Read(fields.Creator, CreatorField, decoded));
     }
 
+    /// <summary>These references, with the ones they lack taken from <paramref name="fallback"/>.</summary>
+    public ActorOwnerReferences WithFallback(ActorOwnerReferences fallback) =>
+        new(Owner ?? fallback.Owner, Instigator ?? fallback.Instigator, Creator ?? fallback.Creator);
+
     private static uint? Read(PropertyInfo? property, string field, IDecodedPayload payload) =>
         property is not null && payload.HasDecoded(field)
             ? property.GetValue(payload) switch

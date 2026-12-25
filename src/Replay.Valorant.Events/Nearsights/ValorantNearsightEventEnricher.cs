@@ -1,10 +1,8 @@
 using Replay.Encoding.Net;
+using Replay.Models.Descriptors;
 using Replay.Models.Events;
-using Replay.Models.Net;
 using Replay.Models.Unreal;
-using Replay.Valorant.Descriptors.Agents;
 using Replay.Valorant.Flashes.Descriptors;
-using Replay.Valorant.GameState;
 using Replay.Valorant.Nearsights.Descriptors;
 using TargetEffectKey = (uint TargetCharacterNetGuid, ulong EffectId);
 using TargetHitKey = (uint NearsightActorNetGuid, uint TargetCharacterNetGuid);
@@ -14,7 +12,6 @@ namespace Replay.Valorant.Events.Nearsights;
 internal sealed class ValorantNearsightEventEnricher : IReplayEventSink
 {
     private const float SourceMatchSeconds = 0.05f;
-    private const int MaxOuterDepth = 16;
 
     private readonly IReplayEventSink _inner;
     private readonly NetGuidCache _netGuidCache;
@@ -25,11 +22,11 @@ internal sealed class ValorantNearsightEventEnricher : IReplayEventSink
     private readonly HashSet<TargetHitKey> _emittedHits = [];
     private readonly Dictionary<TargetEffectKey, ActiveNearsightEffect> _activeEffects = [];
 
-    public ValorantNearsightEventEnricher(IReplayEventSink inner, NetGuidCache netGuidCache)
+    public ValorantNearsightEventEnricher(IReplayEventSink inner, PlayerIdentityTracker players, NetGuidCache netGuidCache)
     {
         _inner = inner;
         _netGuidCache = netGuidCache;
-        _players = new PlayerIdentityTracker(netGuidCache);
+        _players = players;
     }
 
     public void Emit(ReplayEvent replayEvent)
@@ -119,12 +116,6 @@ internal sealed class ValorantNearsightEventEnricher : IReplayEventSink
             case INearsightSourcePayload source:
                 TrackSource(exportGroup.ActorNetGuid, source);
                 break;
-            case GenericAgentDescriptor agent:
-                _players.TrackAgent(exportGroup.ActorNetGuid, agent);
-                break;
-            case BombPlayerStateDescriptor playerState:
-                _players.TrackPlayerState(exportGroup.ActorNetGuid, playerState);
-                break;
         }
     }
 
@@ -135,17 +126,9 @@ internal sealed class ValorantNearsightEventEnricher : IReplayEventSink
             return;
         }
 
-        if (projectile.HasDecoded(nameof(INearsightProjectilePayload.Owner)) && projectile.Owner is { NetGuid: > 0 } owner)
-        {
-            state.OwnerNetGuid = owner.NetGuid;
-            _stateByAbilityActor[owner.NetGuid] = state;
-        }
-
-        if (projectile.HasDecoded(nameof(INearsightProjectilePayload.Instigator)) && projectile.Instigator?.NetGuid is > 0)
-        {
-            state.InstigatorNetGuid = projectile.Instigator?.NetGuid;
-        }
-
+        var owners = ActorOwnerReferences.Read(projectile);
+        state.Owners = owners.WithFallback(state.Owners);
+        TrackAbilityActor(owners.Owner, state);
         EnsureCastEmitted(state);
 
         if (!projectile.HasDecoded(nameof(INearsightProjectilePayload.ReplicatedMovement)) ||
@@ -176,16 +159,15 @@ internal sealed class ValorantNearsightEventEnricher : IReplayEventSink
             return;
         }
 
-        if (source.Owner is { NetGuid: > 0 } owner)
-        {
-            state.OwnerNetGuid ??= owner.NetGuid;
-            _stateByAbilityActor[owner.NetGuid] = state;
-        }
+        // The projectile's own references win; its source only fills in what the projectile never named.
+        var owners = ActorOwnerReferences.Read(source);
+        state.Owners = state.Owners.WithFallback(owners);
+        TrackAbilityActor(owners.Owner, state);
+    }
 
-        if (source.Instigator?.NetGuid is > 0)
-        {
-            state.InstigatorNetGuid ??= source.Instigator?.NetGuid;
-        }
+    private void TrackAbilityActor(uint? abilityActorNetGuid, NearsightState state)
+    {
+        if (abilityActorNetGuid is { } ability) _stateByAbilityActor[ability] = state;
     }
 
     private void TrackRpc(RpcReceived rpc)
@@ -226,7 +208,7 @@ internal sealed class ValorantNearsightEventEnricher : IReplayEventSink
             return;
         }
 
-        var targetPlayerState = _players.GetPlayerState(rpc.ActorNetGuid);
+        var target = _players.GetPlayer(rpc.ActorNetGuid);
         if (_emittedHits.Add(new TargetHitKey(state.ActorNetGuid, rpc.ActorNetGuid)))
         {
             _inner.Emit(new ValorantNearsightPlayerHit(
@@ -235,8 +217,8 @@ internal sealed class ValorantNearsightEventEnricher : IReplayEventSink
                 state.ActorNetGuid,
                 state.Kind,
                 rpc.ActorNetGuid,
-                targetPlayerState,
-                _players.GetSubject(targetPlayerState),
+                target.PlayerStateNetGuid,
+                target.Subject,
                 durationValue >= 0 ? durationValue : null,
                 durationValue < 0,
                 effect.EffectId,
@@ -271,15 +253,15 @@ internal sealed class ValorantNearsightEventEnricher : IReplayEventSink
             rpc.TimeSeconds,
             active.StartMovementTime,
             effect.StopMovementTime);
-        var targetPlayerState = _players.GetPlayerState(active.TargetCharacterNetGuid);
+        var target = _players.GetPlayer(active.TargetCharacterNetGuid);
         _inner.Emit(new ValorantNearsightPlayerEffectEnded(
             rpc.TimeSeconds,
             rpc.PacketId,
             active.State.ActorNetGuid,
             active.State.Kind,
             active.TargetCharacterNetGuid,
-            targetPlayerState,
-            _players.GetSubject(targetPlayerState),
+            target.PlayerStateNetGuid,
+            target.Subject,
             active.EffectId,
             active.AppliedTimeSeconds,
             active.StartMovementTime,
@@ -306,18 +288,11 @@ internal sealed class ValorantNearsightEventEnricher : IReplayEventSink
             return new NearsightResolution(ability, ValorantNearsightHitCorrelation.EffectContextAbility);
         }
 
-        var current = contextActorNetGuid;
-        for (var depth = 0; depth < MaxOuterDepth; depth++)
+        foreach (var outer in _netGuidCache.SelfAndOuters(contextActorNetGuid).Skip(1))
         {
-            if (!_netGuidCache.TryGetOuterNetGuid(current, out NetworkGuid outer))
-            {
-                break;
-            }
-
-            current = outer.Value;
-            if (_states.TryGetValue(current, out var fromOuter) ||
-                _stateBySourceActor.TryGetValue(current, out fromOuter) ||
-                _stateByAbilityActor.TryGetValue(current, out fromOuter))
+            if (_states.TryGetValue(outer, out var fromOuter) ||
+                _stateBySourceActor.TryGetValue(outer, out fromOuter) ||
+                _stateByAbilityActor.TryGetValue(outer, out fromOuter))
             {
                 return new NearsightResolution(
                     fromOuter,
@@ -335,16 +310,16 @@ internal sealed class ValorantNearsightEventEnricher : IReplayEventSink
             return;
         }
 
-        var caster = _players.ResolveCaster(state.OwnerNetGuid, state.InstigatorNetGuid);
-        var playerState = _players.GetPlayerState(caster);
+        var caster = _players.ResolveCaster(state.Owners);
+        var player = _players.GetPlayer(caster);
         _inner.Emit(new ValorantNearsightCast(
             state.Spawn.TimeSeconds,
             state.Spawn.PacketId,
             state.ActorNetGuid,
             state.Kind,
             caster,
-            playerState,
-            _players.GetSubject(playerState),
+            player.PlayerStateNetGuid,
+            player.Subject,
             state.Spawn.Location,
             state.Spawn.Rotation,
             state.Spawn.Velocity));
@@ -487,8 +462,7 @@ internal sealed class ValorantNearsightEventEnricher : IReplayEventSink
         public ActorSpawned Spawn { get; } = spawn;
         public uint ActorNetGuid => Spawn.ActorNetGuid;
         public ValorantNearsightKind Kind { get; } = kind;
-        public uint? OwnerNetGuid { get; set; }
-        public uint? InstigatorNetGuid { get; set; }
+        public ActorOwnerReferences Owners { get; set; }
         public FVector? LastLocation { get; set; } = spawn.Location;
         public int NextSampleIndex { get; set; }
         public bool CastEmitted { get; set; }

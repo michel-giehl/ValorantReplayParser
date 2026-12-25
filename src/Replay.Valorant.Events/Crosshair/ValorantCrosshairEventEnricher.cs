@@ -1,4 +1,3 @@
-using Replay.Encoding.Net;
 using Replay.Models.Events;
 using Replay.Valorant.Crosshair;
 using Replay.Valorant.GameState;
@@ -12,10 +11,10 @@ internal sealed class ValorantCrosshairEventEnricher : IReplayEventSink
     private readonly PlayerIdentityTracker _players;
     private readonly Dictionary<uint, PlayerCrosshair> _byPlayerState = [];
 
-    public ValorantCrosshairEventEnricher(IReplayEventSink inner, NetGuidCache netGuidCache)
+    public ValorantCrosshairEventEnricher(IReplayEventSink inner, PlayerIdentityTracker players)
     {
         _inner = inner;
-        _players = new PlayerIdentityTracker(netGuidCache);
+        _players = players;
     }
 
     public void Emit(ReplayEvent replayEvent)
@@ -26,7 +25,6 @@ internal sealed class ValorantCrosshairEventEnricher : IReplayEventSink
             return;
         }
 
-        _players.TrackPlayerState(export.ActorNetGuid, playerState);
         if (export.IsDeleted)
         {
             _byPlayerState.Remove(export.ActorNetGuid);

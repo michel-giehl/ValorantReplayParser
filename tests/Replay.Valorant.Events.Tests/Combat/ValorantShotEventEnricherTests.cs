@@ -1,4 +1,3 @@
-using Replay.Encoding.Net;
 using Replay.Models.Descriptors;
 using Replay.Models.Events;
 using Replay.Models.Net;
@@ -14,7 +13,7 @@ public class ValorantShotEventEnricherTests
     public void Emit_PlayerInventorySelectedGun_EnrichesShotImmediately()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantShotEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
 
         enricher.Emit(new ActorSpawned(
             0, 0, 500, 0, false, null, 0, null,
@@ -51,9 +50,8 @@ public class ValorantShotEventEnricherTests
     public void Emit_FiringStatePath_EnrichesFireMode(string path, ValorantShotFireMode expected)
     {
         var sink = new CapturingReplayEventSink();
-        var cache = new NetGuidCache();
-        cache.SetNetGuidPath(368, path);
-        var enricher = new ValorantShotEventEnricher(sink, cache);
+        var enricher = new ValorantEventEnricher(sink);
+        enricher.Emit(new NetGuidExported(0, 0, 368, path, 0));
 
         enricher.Emit(Shot(firingState: new(368, null)));
 
@@ -69,10 +67,9 @@ public class ValorantShotEventEnricherTests
     public void Emit_OuterAltFirePath_TakesPrecedenceOverGenericState()
     {
         var sink = new CapturingReplayEventSink();
-        var cache = new NetGuidCache();
-        cache.SetNetGuidPath(368, "FiringState", new Models.Net.NetworkGuid(369));
-        cache.SetNetGuidPath(369, "BasePistol_FXC_AltFire");
-        var enricher = new ValorantShotEventEnricher(sink, cache);
+        var enricher = new ValorantEventEnricher(sink);
+        enricher.Emit(new NetGuidExported(0, 0, 368, "FiringState", 369));
+        enricher.Emit(new NetGuidExported(0, 0, 369, "BasePistol_FXC_AltFire", 0));
 
         enricher.Emit(Shot(firingState: new(368, null)));
 
@@ -84,7 +81,7 @@ public class ValorantShotEventEnricherTests
     public void Emit_MissingFiringStatePath_LeavesFireModeUnknown()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantShotEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
 
         enricher.Emit(Shot(firingState: new(368, null)));
 
@@ -100,7 +97,7 @@ public class ValorantShotEventEnricherTests
     public void Emit_AltFireSource_EnrichesWithoutFiringStatePath()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantShotEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
 
         enricher.Emit(Shot(sourceId: "FXC_BasePistol_AltFire"));
 

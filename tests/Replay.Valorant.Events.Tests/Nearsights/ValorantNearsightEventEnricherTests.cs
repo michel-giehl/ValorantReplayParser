@@ -1,4 +1,3 @@
-using Replay.Encoding.Net;
 using Replay.Models.Descriptors;
 using Replay.Models.Events;
 using Replay.Models.Net;
@@ -20,7 +19,7 @@ public class ValorantNearsightEventEnricherTests
     public void Emit_PossessedAbilityNearsight_OnlyCountsActualAgentAndItsInterval(uint device)
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantNearsightEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         var identity = new BombPlayerStateDescriptor
         {
             Subject = "target", SpawnedCharacter = new(20, null), PossessedCharacter = new(device, null),
@@ -60,7 +59,7 @@ public class ValorantNearsightEventEnricherTests
     public void Emit_OmenTargetEffect_EmitsCastPathHitAndObservedInterval()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantNearsightEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         RegisterPlayer(enricher, 20, 30, "caster");
         RegisterPlayer(enricher, 40, 50, "target");
         enricher.Emit(Spawn(1, 100, NearsightPaths.OmenProjectile));
@@ -90,7 +89,7 @@ public class ValorantNearsightEventEnricherTests
     public void Emit_ReynaSourceWithRepeatedEffectIntervals_EmitsOneHitAndEveryInterval()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantNearsightEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         RegisterPlayer(enricher, 20, 30, "caster");
         RegisterPlayer(enricher, 40, 50, "target");
         enricher.Emit(Spawn(1, 100, NearsightPaths.ReynaProjectile));
@@ -122,7 +121,7 @@ public class ValorantNearsightEventEnricherTests
     public void Emit_HarborHeadAndSlowEffects_OnlyHeadEffectCountsAsNearsight()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantNearsightEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         RegisterPlayer(enricher, 20, 30, "caster");
         enricher.Emit(Spawn(1, 100, NearsightPaths.HarborProjectile));
         enricher.Emit(Export(1, 2, 100, HarborProjectile(20, owner: 60)));
@@ -136,7 +135,7 @@ public class ValorantNearsightEventEnricherTests
     }
 
     private static void RegisterPlayer(
-        ValorantNearsightEventEnricher enricher,
+        ValorantEventEnricher enricher,
         uint characterNetGuid,
         uint playerStateNetGuid,
         string subject)

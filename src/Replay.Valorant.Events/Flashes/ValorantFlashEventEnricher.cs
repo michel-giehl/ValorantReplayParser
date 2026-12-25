@@ -1,10 +1,8 @@
 using Replay.Encoding.Net;
+using Replay.Models.Descriptors;
 using Replay.Models.Events;
-using Replay.Models.Net;
 using Replay.Models.Unreal;
-using Replay.Valorant.Descriptors.Agents;
 using Replay.Valorant.Flashes.Descriptors;
-using Replay.Valorant.GameState;
 using BlindKey = (uint TargetCharacterNetGuid, uint BlindId, ulong? EffectId, int StartMovementTimeBits);
 using EffectFallbackKey = (uint TargetCharacterNetGuid, ulong? EffectId, uint ContextActorNetGuid, int StartMovementTimeBits, int DurationBits);
 using TargetEffectKey = (uint TargetCharacterNetGuid, ulong EffectId);
@@ -17,7 +15,6 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
     private const float DeferredExplosionSeconds = 0.05f;
     private const float UniqueBlindCandidateSeconds = 0.25f;
     private const float EffectFallbackDelaySeconds = 1f;
-    private const int MaxOuterDepth = 16;
     private const string HushFlashWindupEffect = "FXC_Paprika_Q_Projectile_FlashWindup_C";
 
     private readonly IReplayEventSink _inner;
@@ -31,11 +28,11 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
     private readonly HashSet<EffectFallbackKey> _seenEffectFallbacks = [];
     private readonly List<EffectFallbackCandidate> _pendingEffectFallbacks = [];
 
-    public ValorantFlashEventEnricher(IReplayEventSink inner, NetGuidCache netGuidCache)
+    public ValorantFlashEventEnricher(IReplayEventSink inner, PlayerIdentityTracker players, NetGuidCache netGuidCache)
     {
         _inner = inner;
         _netGuidCache = netGuidCache;
-        _players = new PlayerIdentityTracker(netGuidCache);
+        _players = players;
     }
 
     public void Emit(ReplayEvent replayEvent)
@@ -133,12 +130,6 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
             case EffectManagerComponentDescriptor effectManager:
                 TrackEffectManager(exportGroup, effectManager);
                 break;
-            case GenericAgentDescriptor agent:
-                _players.TrackAgent(exportGroup.ActorNetGuid, agent);
-                break;
-            case BombPlayerStateDescriptor playerState:
-                _players.TrackPlayerState(exportGroup.ActorNetGuid, playerState);
-                break;
         }
     }
 
@@ -157,16 +148,7 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
             state.BreachExitLocation = exit;
         }
 
-        if (projectile.HasDecoded(nameof(IFlashProjectilePayload.Owner)) && projectile.Owner?.NetGuid is > 0)
-        {
-            state.OwnerNetGuid = projectile.Owner?.NetGuid;
-        }
-
-        if (projectile.HasDecoded(nameof(IFlashProjectilePayload.Instigator)) && projectile.Instigator?.NetGuid is > 0)
-        {
-            state.InstigatorNetGuid = projectile.Instigator?.NetGuid;
-        }
-
+        state.Owners = ActorOwnerReferences.Read(projectile).WithFallback(state.Owners);
         EnsureCastEmitted(state);
 
         if (!projectile.HasDecoded(nameof(IFlashProjectilePayload.ReplicatedMovement)) ||
@@ -198,16 +180,7 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
             return;
         }
 
-        if (source.Owner?.NetGuid is > 0)
-        {
-            state.OwnerNetGuid = source.Owner?.NetGuid;
-        }
-
-        if (source.Instigator?.NetGuid is > 0)
-        {
-            state.InstigatorNetGuid = source.Instigator?.NetGuid;
-        }
-
+        state.Owners = ActorOwnerReferences.Read(source).WithFallback(state.Owners);
         _flashBySourceActor[sourceActorNetGuid] = state;
         EnsureCastEmitted(state);
     }
@@ -436,7 +409,7 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
                 continue;
             }
 
-            var playerStateNetGuid = _players.GetPlayerState(exportGroup.ActorNetGuid);
+            var target = _players.GetPlayer(exportGroup.ActorNetGuid);
             var duration = blind.InitialDuration is { } value && float.IsFinite(value) && value >= 0
                 ? (float?)value
                 : null;
@@ -446,8 +419,8 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
                 resolution.State?.ActorNetGuid,
                 resolution.State?.Kind ?? ResolveKindFromBlindConfig(blind.BlindConfig?.NetGuid),
                 exportGroup.ActorNetGuid,
-                playerStateNetGuid,
-                _players.GetSubject(playerStateNetGuid),
+                target.PlayerStateNetGuid,
+                target.Subject,
                 duration,
                 blind.BlindId,
                 blind.EffectId,
@@ -507,17 +480,10 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
             return new FlashResolution(source, ValorantFlashHitCorrelation.CausingFlashSource);
         }
 
-        var current = actorNetGuid.Value;
-        for (var depth = 0; depth < MaxOuterDepth; depth++)
+        foreach (var outer in _netGuidCache.SelfAndOuters(actorNetGuid.Value).Skip(1))
         {
-            if (!_netGuidCache.TryGetOuterNetGuid(current, out NetworkGuid outer))
-            {
-                break;
-            }
-
-            current = outer.Value;
-            if (_flashes.TryGetValue(current, out var fromOuter) ||
-                _flashBySourceActor.TryGetValue(current, out fromOuter))
+            if (_flashes.TryGetValue(outer, out var fromOuter) ||
+                _flashBySourceActor.TryGetValue(outer, out fromOuter))
             {
                 return new FlashResolution(fromOuter, ValorantFlashHitCorrelation.CausingActorOuter);
             }
@@ -547,15 +513,15 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
                 continue;
             }
 
-            var playerStateNetGuid = _players.GetPlayerState(candidate.TargetCharacterNetGuid);
+            var target = _players.GetPlayer(candidate.TargetCharacterNetGuid);
             _inner.Emit(new ValorantFlashPlayerHit(
                 candidate.TimeSeconds,
                 candidate.PacketId,
                 candidate.State.ActorNetGuid,
                 candidate.State.Kind,
                 candidate.TargetCharacterNetGuid,
-                playerStateNetGuid,
-                _players.GetSubject(playerStateNetGuid),
+                target.PlayerStateNetGuid,
+                target.Subject,
                 candidate.DurationSeconds,
                 BlindId: null,
                 candidate.EffectId,
@@ -589,16 +555,16 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
             return;
         }
 
-        var caster = _players.ResolveCaster(state.OwnerNetGuid, state.InstigatorNetGuid);
-        var playerState = _players.GetPlayerState(caster);
+        var caster = _players.ResolveCaster(state.Owners);
+        var player = _players.GetPlayer(caster);
         _inner.Emit(new ValorantFlashCast(
             state.Spawn.TimeSeconds,
             state.Spawn.PacketId,
             state.ActorNetGuid,
             state.Kind,
             caster,
-            playerState,
-            _players.GetSubject(playerState),
+            player.PlayerStateNetGuid,
+            player.Subject,
             state.Spawn.Location,
             state.Spawn.Rotation,
             state.Spawn.Velocity));
@@ -791,8 +757,7 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
         public ActorSpawned Spawn { get; } = spawn;
         public uint ActorNetGuid => Spawn.ActorNetGuid;
         public ValorantFlashKind Kind { get; } = kind;
-        public uint? OwnerNetGuid { get; set; }
-        public uint? InstigatorNetGuid { get; set; }
+        public ActorOwnerReferences Owners { get; set; }
         public FVector? LastLocation { get; set; } = spawn.Location;
         public FVector? BreachExitLocation { get; set; }
         public int NextSampleIndex { get; set; }
