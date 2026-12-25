@@ -64,20 +64,8 @@ public sealed class CellularPatchDescriptorTests
         var recorded = ReadGrids()[0];
         Assert.Throws<InvalidReplayDataException>(() => Parse(recorded.Base64, recorded.Bits - 16));
     }
-    private static CellularPatchNodeGridParameters Parse(string raw, int bits)
-    {
-        var descriptor = new CellularPatchNodeGridParameters();
-        var fields = new FieldBinding[17];
-        foreach (var field in descriptor.Fields)
-            fields[field.Handle!.Value] = new() { Enabled = true, Decoder = (IFieldDecoder)field.Decoder!,
-                Name = field.PropertyName, TargetProperty = field.TargetProperty, Categories = ExportCategory.Ability };
-        var group = new BoundExportGroup { SourceDescriptor = descriptor, FieldsByHandle = fields,
-            Grammar = FieldStreamGrammar.FunctionParameters, Enabled = true };
-        var context = new FieldDecodeContext();
-        using var archive = new BitArchiveReader(Convert.FromBase64String(raw), bits);
-        var result = new FieldPayloadParser().ParseRepLayoutProperties(archive, group, ref context);
-        Assert.That(archive.AtEnd, Is.True);
-        return (CellularPatchNodeGridParameters)result.Payload!;
-    }
+    private static CellularPatchNodeGridParameters Parse(string raw, int bits) =>
+        (CellularPatchNodeGridParameters)CatalogDecoding.Parse(
+            CatalogDecoding.Bind(CellularPatchNodeGridParameters.ExportPath), Convert.FromBase64String(raw), bits);
     public sealed record RecordedGrid(int PacketId, int Bits, string Base64, int MinX, int MinY, int MaxX, int MaxY, int Count);
 }

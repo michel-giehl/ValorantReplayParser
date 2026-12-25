@@ -2,7 +2,6 @@ using Replay.Encoding.Archives;
 using Replay.Models.Descriptors;
 using Replay.Unreal.Parsing;
 using Replay.Valorant.Combat;
-using Bits = Replay.Valorant.Tests.Combat.DamageLifeChangeEventTests.Bits;
 
 namespace Replay.Valorant.Tests.Combat;
 
@@ -22,12 +21,11 @@ public sealed class LifeChangeRpcDecodingTests
     [Test]
     public void HealAndDecayArraysKeepSeparatePoolsAndFalseBoolean()
     {
-        var writer = new Bits(); writer.Packed(2);
-        Entry(writer, 0, 2, 21, 60, 30); Entry(writer, 1, 2, 22, 50, -10); writer.Packed(0);
-        var raw = writer.Raw();
+        var writer = new BitWriter(); writer.WriteIntPacked(2);
+        Entry(writer, 0, 2, 21, 60, 30); Entry(writer, 1, 2, 22, 50, -10); writer.WriteIntPacked(0);
         foreach (var descriptor in new ExportGroupDescriptor[] { new MulticastNotifyHealParameters(), new MulticastNotifyOverhealDecayParameters() })
         {
-            using var archive = new BitArchiveReader(raw.Data, raw.BitCount);
+            using var archive = writer.ToArchive();
             var context = new FieldDecodeContext();
             var decoder = (IFieldDecoder)descriptor.Fields.Single(f => f.Handle == 1).Decoder!;
             var entries = (HealLifeChangeEvent?[])decoder.Decode(ref context, archive).ObjectValue!;
@@ -45,8 +43,8 @@ public sealed class LifeChangeRpcDecodingTests
     [Test]
     public void SectionLifeUsesItsOwnChildHandleOffsetAndExplicitZero()
     {
-        var writer = new Bits(); writer.Packed(1); Entry(writer, 0, 1, 21, 0, -10); writer.Packed(0);
-        var raw = writer.Raw(); using var archive = new BitArchiveReader(raw.Data, raw.BitCount);
+        var writer = new BitWriter(); writer.WriteIntPacked(1); Entry(writer, 0, 1, 21, 0, -10); writer.WriteIntPacked(0);
+        using var archive = writer.ToArchive();
         
         var context = new FieldDecodeContext();
         var decoder = (IFieldDecoder)new MulticastSectionLifeChangeParameters().Fields.Single(f => f.Handle == 0).Decoder!;
@@ -61,24 +59,24 @@ public sealed class LifeChangeRpcDecodingTests
     [Test]
     public void MissingNestedValuesStayAbsentAndMalformedFloatIsRejected()
     {
-        var sparse = new Bits(); sparse.Packed(2); sparse.Packed(2);
-        sparse.Field(5, b => b.Bit(false)); sparse.Packed(0); sparse.Packed(0);
-        var raw = sparse.Raw(); using var archive = new BitArchiveReader(raw.Data, raw.BitCount);
+        var sparse = new BitWriter(); sparse.WriteIntPacked(2); sparse.WriteIntPacked(2);
+        sparse.WriteField(5, b => b.WriteBit(false)); sparse.WriteIntPacked(0); sparse.WriteIntPacked(0);
+        using var archive = sparse.ToArchive();
         
         var context = new FieldDecodeContext(); var decoder = RepLayoutArrayDecoders.DynamicArray<HealLifeChangeEvent>();
         var entries = (HealLifeChangeEvent?[])decoder.Decode(ref context, archive).ObjectValue!;
         Assert.That(entries[0], Is.Null); Assert.That(entries[1]!.HasDecoded(nameof(HealLifeChangeEvent.LifeResult)), Is.False);
-        var invalid = new Bits(); invalid.Packed(1); invalid.Packed(1);
-        invalid.Field(3, b => { for (var i = 0; i < 31; i++) b.Bit(false); }); invalid.Packed(0); invalid.Packed(0);
-        var bad = invalid.Raw(); using var malformed = new BitArchiveReader(bad.Data, bad.BitCount);
+        var invalid = new BitWriter(); invalid.WriteIntPacked(1); invalid.WriteIntPacked(1);
+        invalid.WriteField(3, b => b.WriteBits(0, 31)); invalid.WriteIntPacked(0); invalid.WriteIntPacked(0);
+        using var malformed = invalid.ToArchive();
         
         Assert.Throws<ArchiveReadException>(() => decoder.Decode(ref context, malformed));
     }
 
-    private static void Entry(Bits writer, uint index, uint firstHandle, uint section, float life, float delta)
+    private static void Entry(BitWriter writer, uint index, uint firstHandle, uint section, float life, float delta)
     {
-        writer.Packed(index + 1); writer.Field(firstHandle, b => b.Packed(section));
-        writer.Field(firstHandle + 1, b => b.Float(life)); writer.Field(firstHandle + 2, b => b.Float(delta));
-        writer.Field(firstHandle + 3, b => b.Bit(false)); writer.Packed(0);
+        writer.WriteIntPacked(index + 1); writer.WriteField(firstHandle, b => b.WriteIntPacked(section));
+        writer.WriteField(firstHandle + 1, b => b.WriteSingle(life)); writer.WriteField(firstHandle + 2, b => b.WriteSingle(delta));
+        writer.WriteField(firstHandle + 3, b => b.WriteBit(false)); writer.WriteIntPacked(0);
     }
 }

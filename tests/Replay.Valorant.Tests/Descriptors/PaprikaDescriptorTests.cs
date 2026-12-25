@@ -42,18 +42,14 @@ public sealed class PaprikaDescriptorTests
     public void RecordedRedirectSelectedPointDecodesDoubleVector()
     {
         var descriptor = Ability(RedirectPullProjectilePath);
-        var field = descriptor.Fields.Single(f => f.PropertyName == nameof(descriptor.SelectedPoint));
-        using var archive = new BitArchiveReader(Convert.FromBase64String("0DF14w55mkCvVVa7xaCqwMJgEE1Qs4RA"), 192);
-        var context = new FieldDecodeContext();
-
-        var point = ((IFieldDecoder)field.Decoder!).Decode(ref context, archive).VectorValue;
+        var point = CatalogDecoding.DecodeField(descriptor.Path, nameof(descriptor.SelectedPoint),
+            Convert.FromBase64String("0DF14w55mkCvVVa7xaCqwMJgEE1Qs4RA"), 192).VectorValue;
 
         Assert.Multiple(() =>
         {
             Assert.That(point.X, Is.EqualTo(1694.2645395576146));
             Assert.That(point.Y, Is.EqualTo(-3408.386194894752));
             Assert.That(point.Z, Is.EqualTo(662.41420948787));
-            Assert.That(archive.AtEnd, Is.True);
         });
     }
 
@@ -61,11 +57,8 @@ public sealed class PaprikaDescriptorTests
     public void TruncatedRedirectSelectedPointIsRejected()
     {
         var descriptor = Ability(RedirectPullProjectilePath);
-        var field = descriptor.Fields.Single(f => f.PropertyName == nameof(descriptor.SelectedPoint));
-        using var archive = new BitArchiveReader(Convert.FromBase64String("0DF14w55mkCvVVa7xaCqwMJgEE1Qs4RA"), 191);
-        var context = new FieldDecodeContext();
-
-        Assert.Throws<ArchiveReadException>(() => ((IFieldDecoder)field.Decoder!).Decode(ref context, archive));
+        Assert.Throws<ArchiveReadException>(() => CatalogDecoding.DecodeField(
+            descriptor.Path, nameof(descriptor.SelectedPoint), Convert.FromBase64String("0DF14w55mkCvVVa7xaCqwMJgEE1Qs4RA"), 191));
     }
 
     [Test]
@@ -95,13 +88,6 @@ public sealed class PaprikaDescriptorTests
     private static AbilityActorDescriptor Ability(string path) =>
         PaprikaDescriptors.CreateDescriptors().OfType<AbilityActorDescriptor>().Single(d => d.Path == path);
 
-    private static object? Decode(ExportGroupDescriptor descriptor, string property, string payload, int bits)
-    {
-        var field = descriptor.Fields.Single(f => f.PropertyName == property);
-        using var archive = new BitArchiveReader(Convert.FromBase64String(payload), bits);
-        var context = new FieldDecodeContext();
-        var value = ((IFieldDecoder)field.Decoder!).Decode(ref context, archive).ObjectValue;
-        Assert.That(archive.AtEnd, Is.True);
-        return value;
-    }
+    private static object? Decode(ExportGroupDescriptor descriptor, string property, string payload, int bits) =>
+        CatalogDecoding.DecodeField(descriptor.Path, property, Convert.FromBase64String(payload), bits).ObjectValue;
 }

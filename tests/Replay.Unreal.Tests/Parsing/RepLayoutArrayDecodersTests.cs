@@ -10,11 +10,11 @@ public class RepLayoutArrayDecodersTests
     [Test]
     public void DynamicArray_DecodesStructuredElementsByHandle()
     {
-        var archive = CreateArchive(writer =>
+        var archive = BitWriter.CreateArchive(writer =>
         {
             writer.WriteIntPacked(1);
             writer.WriteIntPacked(1);
-            WriteField(writer, 2, field => field.WriteSingle(1.25f));
+            writer.WriteField(2, field => field.WriteSingle(1.25f));
             writer.WriteIntPacked(0);
             writer.WriteIntPacked(0);
         });
@@ -52,7 +52,7 @@ public class RepLayoutArrayDecodersTests
     [Test]
     public void DynamicArray_DecodesPrimitiveElementsByIndex()
     {
-        var archive = CreateArchive(writer =>
+        var archive = BitWriter.CreateArchive(writer =>
         {
             writer.WriteIntPacked(3);
             writer.WriteIntPacked(1);
@@ -78,7 +78,7 @@ public class RepLayoutArrayDecodersTests
     [Test]
     public void DynamicArray_RejectsElementCountAboveInt32Maximum()
     {
-        var archive = CreateArchive(writer => writer.WriteIntPacked(uint.MaxValue));
+        var archive = BitWriter.CreateArchive(writer => writer.WriteIntPacked(uint.MaxValue));
         var context = new FieldDecodeContext();
 
         var exception = Assert.Throws<ArchiveReadException>(() =>
@@ -92,7 +92,7 @@ public class RepLayoutArrayDecodersTests
     [TestCase(true)]
     public void DynamicArray_RejectsOversizedElementCount(bool structured)
     {
-        var archive = CreateArchive(writer => writer.WriteIntPacked(65537));
+        var archive = BitWriter.CreateArchive(writer => writer.WriteIntPacked(65537));
         var context = new FieldDecodeContext();
         var decoder = structured
             ? RepLayoutArrayDecoders.DynamicArray<TestArrayElement>()
@@ -108,7 +108,7 @@ public class RepLayoutArrayDecodersTests
     [TestCase(true)]
     public void DynamicArray_AcceptsElementCountAtAllocationLimit(bool structured)
     {
-        var archive = CreateArchive(writer =>
+        var archive = BitWriter.CreateArchive(writer =>
         {
             writer.WriteIntPacked(65536);
             writer.WriteIntPacked(0);
@@ -128,7 +128,7 @@ public class RepLayoutArrayDecodersTests
     [TestCase(true)]
     public void DynamicArray_RejectsElementIndexOutsideDeclaredCount(bool structured)
     {
-        var archive = CreateArchive(writer =>
+        var archive = BitWriter.CreateArchive(writer =>
         {
             writer.WriteIntPacked(1);
             writer.WriteIntPacked(2);
@@ -150,7 +150,7 @@ public class RepLayoutArrayDecodersTests
     [Test]
     public void DynamicArray_RejectsIncompatiblePrimitiveDecoderValue()
     {
-        var archive = CreateArchive(writer =>
+        var archive = BitWriter.CreateArchive(writer =>
         {
             writer.WriteIntPacked(1);
             writer.WriteIntPacked(1);
@@ -168,19 +168,19 @@ public class RepLayoutArrayDecodersTests
         var descriptors = new VersionedDefinition<TestArrayElement>(new TestArrayElement(handle: 2))
             .From(new ReplayReleaseVersion(13, 5), new TestArrayElement(handle: 3));
         var decoder = RepLayoutArrayDecoders.DynamicArray(descriptors);
-        var currentArchive = CreateArchive(writer =>
+        var currentArchive = BitWriter.CreateArchive(writer =>
         {
             writer.WriteIntPacked(1);
             writer.WriteIntPacked(1);
-            WriteField(writer, 3, field => field.WriteSingle(2.5f));
+            writer.WriteField(3, field => field.WriteSingle(2.5f));
             writer.WriteIntPacked(0);
             writer.WriteIntPacked(0);
         });
-        var legacyArchive = CreateArchive(writer =>
+        var legacyArchive = BitWriter.CreateArchive(writer =>
         {
             writer.WriteIntPacked(1);
             writer.WriteIntPacked(1);
-            WriteField(writer, 2, field => field.WriteSingle(1.5f));
+            writer.WriteField(2, field => field.WriteSingle(1.5f));
             writer.WriteIntPacked(0);
             writer.WriteIntPacked(0);
         });
@@ -230,23 +230,6 @@ public class RepLayoutArrayDecodersTests
     private sealed class UnsupportedFieldDecoder : IFieldDecoderDescriptor
     {
     }
-    private static void WriteField(BitWriter writer, uint handle, Action<BitWriter> writePayload)
-    {
-        var payload = new BitWriter();
-        writePayload(payload);
-
-        writer.WriteIntPacked(handle + 1);
-        writer.WriteIntPacked((uint)payload.BitCount);
-        writer.WriteBits(payload.ToArray(), payload.BitCount);
-    }
-
-    private static BitArchiveReader CreateArchive(Action<BitWriter> write)
-    {
-        var writer = new BitWriter();
-        write(writer);
-        return new BitArchiveReader(writer.ToArray(), writer.BitCount);
-    }
-
     private sealed class TestArrayElement : ExportGroupDescriptor<TestArrayElement>
     {
         private readonly uint _handle;
@@ -275,65 +258,5 @@ public class RepLayoutArrayDecodersTests
 
         public DecodedFieldValue Decode(ref FieldDecodeContext context, FBitArchive archive) =>
             DecodedFieldValue.FromObject("not a byte");
-    }
-
-    private sealed class BitWriter
-    {
-        private readonly List<bool> _bits = [];
-
-        public int BitCount => _bits.Count;
-
-        public void WriteByte(byte value)
-        {
-            for (var i = 0; i < 8; i++)
-            {
-                _bits.Add((value & (1 << i)) != 0);
-            }
-        }
-
-        public void WriteBits(byte[] bytes, int bitCount)
-        {
-            for (var i = 0; i < bitCount; i++)
-            {
-                _bits.Add((bytes[i >> 3] & (1 << (i & 7))) != 0);
-            }
-        }
-
-        public void WriteSingle(float value)
-        {
-            foreach (var b in BitConverter.GetBytes(value))
-            {
-                WriteByte(b);
-            }
-        }
-
-        public void WriteIntPacked(uint value)
-        {
-            do
-            {
-                var byteVal = (byte)((value & 0x7F) << 1);
-                value >>= 7;
-                if (value != 0)
-                {
-                    byteVal |= 1;
-                }
-
-                WriteByte(byteVal);
-            } while (value != 0);
-        }
-
-        public byte[] ToArray()
-        {
-            var bytes = new byte[(_bits.Count + 7) / 8];
-            for (var i = 0; i < _bits.Count; i++)
-            {
-                if (_bits[i])
-                {
-                    bytes[i >> 3] |= (byte)(1 << (i & 7));
-                }
-            }
-
-            return bytes;
-        }
     }
 }

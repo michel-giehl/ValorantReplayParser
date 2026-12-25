@@ -28,13 +28,13 @@ public class AresRoundResultsDecoderTests
     [Test]
     public void Decode_EmitsRoundIndexAndWinnerFields()
     {
-        var archive = CreateArchive(writer =>
+        var archive = BitWriter.CreateArchive(writer =>
         {
             writer.WriteIntPacked(3);
             writer.WriteIntPacked(3);
-            WriteField(writer, 93, payload => payload.WriteFName("Blue"));
-            WriteField(writer, 94, payload => payload.WriteBits((byte)AresTeamRole.Defender, 3));
-            WriteField(writer, 95, payload => payload.WriteBits((byte)AresRoundOutcome.Defuse, 4));
+            writer.WriteField(93, payload => payload.WriteFName("Blue"));
+            writer.WriteField(94, payload => payload.WriteBits((byte)AresTeamRole.Defender, 3));
+            writer.WriteField(95, payload => payload.WriteBits((byte)AresRoundOutcome.Defuse, 4));
             writer.WriteIntPacked(0);
             writer.WriteIntPacked(0);
         });
@@ -99,18 +99,18 @@ public class AresRoundResultsDecoderTests
     [Test]
     public void Decode_DecodesRelease1305HandleLayout()
     {
-        var archive = CreateArchive(writer =>
+        var archive = BitWriter.CreateArchive(writer =>
         {
             writer.WriteIntPacked(20);
             writer.WriteIntPacked(8);
-            WriteField(writer, 82, payload => payload.WriteFName("Red"));
-            WriteField(writer, 83, payload => payload.WriteBits((byte)AresTeamRole.Attacker, 3));
-            WriteField(writer, 84, payload => payload.WriteBits((byte)AresRoundOutcome.Detonate, 4));
-            WriteField(writer, 85, payload =>
+            writer.WriteField(82, payload => payload.WriteFName("Red"));
+            writer.WriteField(83, payload => payload.WriteBits((byte)AresTeamRole.Attacker, 3));
+            writer.WriteField(84, payload => payload.WriteBits((byte)AresRoundOutcome.Detonate, 4));
+            writer.WriteField(85, payload =>
             {
                 payload.WriteIntPacked(1);
                 payload.WriteIntPacked(1);
-                WriteField(payload, 86, field => field.WriteIntPacked(42));
+                payload.WriteField(86, field => field.WriteIntPacked(42));
                 payload.WriteIntPacked(0);
                 payload.WriteIntPacked(0);
             });
@@ -165,7 +165,7 @@ public class AresRoundResultsDecoderTests
     [Test]
     public void Decode_RejectsRoundCountAboveBound()
     {
-        var archive = CreateArchive(writer => writer.WriteIntPacked(129));
+        var archive = BitWriter.CreateArchive(writer => writer.WriteIntPacked(129));
         var context = new FieldDecodeContext();
 
         var exception = Assert.Throws<ArchiveReadException>(() => Decoder().Decode(ref context, archive));
@@ -176,11 +176,11 @@ public class AresRoundResultsDecoderTests
     [Test]
     public void Decode_RejectsTrailingBitsInsideKnownField()
     {
-        var archive = CreateArchive(writer =>
+        var archive = BitWriter.CreateArchive(writer =>
         {
             writer.WriteIntPacked(1);
             writer.WriteIntPacked(1);
-            WriteField(writer, 93, payload =>
+            writer.WriteField(93, payload =>
             {
                 payload.WriteFName("Red");
                 payload.WriteBit(true);
@@ -198,11 +198,11 @@ public class AresRoundResultsDecoderTests
     [Test]
     public void Decode_Release1305MalformedKnownFieldRemainsFatal()
     {
-        var archive = CreateArchive(writer =>
+        var archive = BitWriter.CreateArchive(writer =>
         {
             writer.WriteIntPacked(1);
             writer.WriteIntPacked(1);
-            WriteField(writer, 82, payload =>
+            writer.WriteField(82, payload =>
             {
                 payload.WriteFName("Red");
                 payload.WriteBit(true);
@@ -234,8 +234,8 @@ public class AresRoundResultsDecoderTests
         var writer = new BitWriter();
         writer.WriteIntPacked(1);
         writer.WriteIntPacked(1);
-        WriteField(writer, 82, payload => payload.WriteFName("Blue"));
-        WriteField(writer, 99, payload => payload.WriteBit(true));
+        writer.WriteField(82, payload => payload.WriteFName("Blue"));
+        writer.WriteField(99, payload => payload.WriteBit(true));
         writer.WriteIntPacked(0);
         writer.WriteIntPacked(0);
         var expectedData = writer.ToArray();
@@ -285,76 +285,5 @@ public class AresRoundResultsDecoderTests
             .Fields
             .Single(field => field.ExportName == "RoundResults");
         return (IFieldDecoder)field.DecoderDefinition!.Resolve(release);
-    }
-
-    private static BitArchiveReader CreateArchive(Action<BitWriter> write)
-    {
-        var writer = new BitWriter();
-        write(writer);
-        return new BitArchiveReader(writer.ToArray(), writer.BitCount);
-    }
-
-    private static void WriteField(BitWriter writer, uint handle, Action<BitWriter> writePayload)
-    {
-        var payload = new BitWriter();
-        writePayload(payload);
-        writer.WriteIntPacked(handle + 1);
-        writer.WriteIntPacked((uint)payload.BitCount);
-        writer.WriteBits(payload.ToArray(), payload.BitCount);
-    }
-
-    private sealed class BitWriter
-    {
-        private readonly List<bool> _bits = [];
-
-        public int BitCount => _bits.Count;
-
-        public void WriteBit(bool value) => _bits.Add(value);
-
-        public void WriteBits(byte value, int bitCount)
-        {
-            for (var i = 0; i < bitCount; i++) WriteBit((value & (1 << i)) != 0);
-        }
-
-        public void WriteBits(byte[] bytes, int bitCount)
-        {
-            for (var i = 0; i < bitCount; i++) WriteBit((bytes[i >> 3] & (1 << (i & 7))) != 0);
-        }
-
-        public void WriteFName(string value)
-        {
-            WriteBit(false);
-            var bytes = System.Text.Encoding.UTF8.GetBytes(value + '\0');
-            WriteInt32(bytes.Length);
-            WriteBits(bytes, bytes.Length * 8);
-            WriteInt32(0);
-        }
-
-        public void WriteInt32(int value)
-        {
-            foreach (var item in BitConverter.GetBytes(value)) WriteBits(item, 8);
-        }
-
-        public void WriteIntPacked(uint value)
-        {
-            do
-            {
-                var next = (byte)((value & 0x7F) << 1);
-                value >>= 7;
-                if (value != 0) next |= 1;
-                WriteBits(next, 8);
-            } while (value != 0);
-        }
-
-        public byte[] ToArray()
-        {
-            var bytes = new byte[(_bits.Count + 7) / 8];
-            for (var i = 0; i < _bits.Count; i++)
-            {
-                if (_bits[i]) bytes[i >> 3] |= (byte)(1 << (i & 7));
-            }
-
-            return bytes;
-        }
     }
 }

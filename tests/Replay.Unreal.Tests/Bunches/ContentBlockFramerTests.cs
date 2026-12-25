@@ -188,52 +188,20 @@ public class ContentBlockFramerTests
 
     private static FBitArchive BuildContentBlockPayload(params (bool HasRepLayout, int ContentBitCount)[] blocks)
     {
-        var bits = new List<bool>();
+        var bits = new BitWriter();
         foreach (var block in blocks)
         {
-            bits.Add(block.HasRepLayout);
-            bits.Add(true);
+            bits.WriteBit(block.HasRepLayout);
+            bits.WriteBit(true);
 
-            WriteIntPacked(bits, (uint)block.ContentBitCount);
+            bits.WriteIntPacked((uint)block.ContentBitCount);
             for (var i = 0; i < block.ContentBitCount; i++)
             {
-                bits.Add((i & 1) == 0);
+                bits.WriteBit((i & 1) == 0);
             }
         }
 
-        return new BitArchiveReader(PackBits(bits), bits.Count);
-    }
-
-    private static void WriteIntPacked(List<bool> bits, uint value)
-    {
-        do
-        {
-            var nextByte = (byte)((value & 0x7F) << 1);
-            value >>= 7;
-            if (value != 0)
-            {
-                nextByte |= 1;
-            }
-
-            for (var i = 0; i < 8; i++)
-            {
-                bits.Add((nextByte & (1 << i)) != 0);
-            }
-        } while (value != 0);
-    }
-
-    private static byte[] PackBits(IReadOnlyList<bool> bits)
-    {
-        var bytes = new byte[(bits.Count + 7) / 8];
-        for (var i = 0; i < bits.Count; i++)
-        {
-            if (bits[i])
-            {
-                bytes[i >> 3] |= (byte)(1 << (i & 7));
-            }
-        }
-
-        return bytes;
+        return bits.ToArchive();
     }
 
     private sealed class CountingPropertyPayloadDecoder : IPropertyPayloadDecoder

@@ -90,17 +90,6 @@ public sealed class IsoDescriptorTests
         });
     }
 
-    private static DecodedFieldValue Decode(string property, string base64, int bits)
-    {
-        var descriptor = new SplineMovementComponentDescriptor();
-        var decoder = (IFieldDecoder)descriptor.Fields.Single(field => field.PropertyName == property).Decoder!;
-        using var archive = new BitArchiveReader(Convert.FromBase64String(base64), bits);
-        var context = new FieldDecodeContext();
-        var value = decoder.Decode(ref context, archive);
-        archive.EnsureFullyConsumed(property);
-        return value;
-    }
-
     private static NetFieldExportGroup Group(string path, uint index, params (uint Handle, string Name)[] fields)
     {
         var exports = new NetFieldExport?[fields.Max(field => field.Handle) + 1];
@@ -108,4 +97,7 @@ public sealed class IsoDescriptorTests
             exports[handle] = new NetFieldExport { Handle = handle, Name = name, CompatibleChecksum = 0 };
         return new NetFieldExportGroup { PathName = path, PathNameIndex = index, NetFieldExports = exports };
     }
+
+    private static DecodedFieldValue Decode(string property, string base64, int bits) =>
+        CatalogDecoding.DecodeField(new SplineMovementComponentDescriptor().Path, property, Convert.FromBase64String(base64), bits);
 }

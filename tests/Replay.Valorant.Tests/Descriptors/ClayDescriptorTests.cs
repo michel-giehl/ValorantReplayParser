@@ -96,14 +96,7 @@ public sealed class ClayDescriptorTests
         Assert.That(force.FunctionFields.Any(f => f.Name == "NetMulticastApplyForceModule"), Is.True);
         Assert.That(catalog.ClassNetCacheDescriptors.Any(c => c.Path == RazeProjectileEffectDescriptor.ClassPath + "_ClassNetCache"), Is.True);
     }
-    private static DecodedFieldValue Decode(ExportGroupDescriptor descriptor, string property, string base64, int bits)
-    {
-        using var archive = new BitArchiveReader(Convert.FromBase64String(base64), bits);
-        var context = new FieldDecodeContext();
-        var decoder = (IFieldDecoder)descriptor.Fields.Single(f => f.PropertyName == property).Decoder!;
-        var result = decoder.Decode(ref context, archive);
-        Assert.That(archive.AtEnd, Is.True, property);
-        return result;
-    }
-}
 
+    private static DecodedFieldValue Decode(ExportGroupDescriptor descriptor, string property, string base64, int bits) =>
+        CatalogDecoding.DecodeField(descriptor.Path, property, Convert.FromBase64String(base64), bits);
+}

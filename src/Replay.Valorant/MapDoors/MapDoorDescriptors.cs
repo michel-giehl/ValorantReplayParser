@@ -15,9 +15,9 @@ public sealed class MapDoorDescriptor(string path) : ExportGroupDescriptor<MapDo
     public const string LotusDoor = "/Game/Maps/Jam/Drawbridge.Drawbridge_C";
     public const string LotusSwitch = "/Game/Maps/Jam/Switch_HiddenTemple.Switch_HiddenTemple_C";
     public const string LotusWall = "/Game/Interactable/WallPlates/RespawningWallPlate.RespawningWallPlate_C";
-    /// <summary>Bind, Breeze and Fracture proximity doors: closed at rest, open while someone stands near (13.11).</summary>
     /// <summary>Ascent's A Heaven window: a wall-plate layout with its own function table (13.11).</summary>
     public const string Destructible = "/Game/Interactable/RespawningDestructible.RespawningDestructible_C";
+    /// <summary>Bind, Breeze and Fracture proximity doors: closed at rest, open while someone stands near (13.11).</summary>
     public const string TimedDoor = "/Game/Interactable/TimedDoorEvac.TimedDoorEvac_C";
     public override string Path => path;
     public override ExportCategory Categories => ExportCategory.GameState;
@@ -100,6 +100,11 @@ public sealed class MapDoorRpcParameters(string path) : ExportGroupDescriptor<Ma
     }
 }
 
+/// <summary>
+/// Map doors are opt-in and not part of the default catalog. They are placed level actors that replicate only an
+/// instance name, so they bind only in a catalog whose <see cref="DescriptorCatalog.PathAliasProvider"/> maps those
+/// names to the <see cref="MapDoorDescriptor"/> paths.
+/// </summary>
 public static class MapDoorDescriptors
 {
     public static void AddTo(DescriptorCatalog catalog)

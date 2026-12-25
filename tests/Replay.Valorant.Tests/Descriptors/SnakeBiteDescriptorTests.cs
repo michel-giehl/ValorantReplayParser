@@ -75,12 +75,6 @@ public sealed class SnakeBiteDescriptorTests
         Assert.Throws<ArchiveReadException>(() => Decode(projectile, nameof(projectile.ReplicatedMovement), raw, 120));
     }
 
-    private static DecodedFieldValue Decode(ExportGroupDescriptor descriptor, string property, string hex, int bits)
-    {
-        using var archive = new BitArchiveReader(Convert.FromHexString(hex), bits);
-        var context = new FieldDecodeContext();
-        var result = ((IFieldDecoder)descriptor.Fields.Single(f => f.PropertyName == property).Decoder!).Decode(ref context, archive);
-        Assert.That(archive.AtEnd, Is.True);
-        return result;
-    }
+    private static DecodedFieldValue Decode(ExportGroupDescriptor descriptor, string property, string hex, int bits) =>
+        CatalogDecoding.DecodeField(descriptor.Path, property, Convert.FromHexString(hex), bits);
 }

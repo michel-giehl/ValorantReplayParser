@@ -83,13 +83,6 @@ public class TimedBombDescriptorTests
         Assert.Throws<ArchiveReadException>(() => Decode(checkpoint, "Progress", BitConverter.GetBytes(3.4665d), 63));
     }
 
-    private static DecodedFieldValue Decode(ExportGroupDescriptor descriptor, string property, byte[] bytes, int? bits = null)
-    {
-        using var archive = new BitArchiveReader(bytes, bits ?? bytes.Length * 8);
-        var context = new FieldDecodeContext();
-        var decoder = (IFieldDecoder)descriptor.Fields.Single(f => f.PropertyName == property).Decoder!;
-        var result = decoder.Decode(ref context, archive);
-        Assert.That(archive.AtEnd, Is.True);
-        return result;
-    }
+    private static DecodedFieldValue Decode(ExportGroupDescriptor descriptor, string property, byte[] bytes, int? bits = null) =>
+        CatalogDecoding.DecodeField(descriptor.Path, property, bytes, bits);
 }

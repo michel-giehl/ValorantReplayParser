@@ -47,17 +47,11 @@ public sealed class GameplayResourceDescriptorTests
     [Test]
     public void TruncatedRecordedScalarsFailWithinTheBoundedPayload()
     {
-        Assert.Catch(() => Decode(new AbilityFuelComponentDescriptor(), "CurrentFuel", "000000000000F03F", 63));
-        Assert.Catch(() => Decode(new AbilityRadiusComponentDescriptor(), "RuntimeRadius", "0000E144", 31));
-        Assert.Catch(() => Decode(new ExternalResourceComponentDescriptor(), "ExternalSlot", "04", 7));
+        Assert.Throws<ArchiveReadException>(() => Decode(new AbilityFuelComponentDescriptor(), "CurrentFuel", "000000000000F03F", 63));
+        Assert.Throws<ArchiveReadException>(() => Decode(new AbilityRadiusComponentDescriptor(), "RuntimeRadius", "0000E144", 31));
+        Assert.Throws<ArchiveReadException>(() => Decode(new ExternalResourceComponentDescriptor(), "ExternalSlot", "04", 7));
     }
-    private static DecodedFieldValue Decode(ExportGroupDescriptor descriptor, string field, string hex, int bits)
-    {
-        var decoder = (IFieldDecoder)descriptor.Fields.Single(f => f.ExportName == field).Decoder!;
-        using var archive = new BitArchiveReader(Convert.FromHexString(hex), bits);
-        var context = new FieldDecodeContext();
-        var value = decoder.Decode(ref context, archive);
-        Assert.That(archive.AtEnd, Is.True);
-        return value;
-    }
+
+    private static DecodedFieldValue Decode(ExportGroupDescriptor descriptor, string property, string hex, int bits) =>
+        CatalogDecoding.DecodeField(descriptor.Path, property, Convert.FromHexString(hex), bits);
 }

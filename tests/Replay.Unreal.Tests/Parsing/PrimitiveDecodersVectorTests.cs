@@ -10,7 +10,7 @@ public class PrimitiveDecodersVectorTests
     [Test]
     public void NormalizedQuaternionPreservesDoublesAndReconstructsPositiveW()
     {
-        using var archive = CreateArchive(writer =>
+        using var archive = BitWriter.CreateArchive(writer =>
         {
             writer.WriteDouble(0.123456789012345);
             writer.WriteDouble(0);
@@ -32,7 +32,7 @@ public class PrimitiveDecodersVectorTests
     [TestCase(2.0)]
     public void NormalizedQuaternionRejectsInvalidComponents(double x)
     {
-        using var archive = CreateArchive(writer =>
+        using var archive = BitWriter.CreateArchive(writer =>
         {
             writer.WriteDouble(x);
             writer.WriteDouble(0);
@@ -54,7 +54,7 @@ public class PrimitiveDecodersVectorTests
     [Test]
     public void Vector_ReadsUnquantizedDoubleVector()
     {
-        var archive = CreateArchive(writer =>
+        var archive = BitWriter.CreateArchive(writer =>
         {
             writer.WriteDouble(1.25);
             writer.WriteDouble(-2.5);
@@ -75,7 +75,7 @@ public class PrimitiveDecodersVectorTests
     [Test]
     public void VectorFloat_ReadsUnquantizedFloatVector()
     {
-        var archive = CreateArchive(writer =>
+        var archive = BitWriter.CreateArchive(writer =>
         {
             writer.WriteSingle(1.25f);
             writer.WriteSingle(-2.5f);
@@ -104,7 +104,7 @@ public class PrimitiveDecodersVectorTests
         double z,
         int componentBitCount)
     {
-        var archive = CreateArchive(writer =>
+        var archive = BitWriter.CreateArchive(writer =>
             writer.WriteQuantizedVector(x, y, z, scaleFactor, componentBitCount));
         var context = new FieldDecodeContext();
 
@@ -121,7 +121,7 @@ public class PrimitiveDecodersVectorTests
     [Test]
     public void VectorNetQuantizeNormal_ReadsFixedNormalVector()
     {
-        var archive = CreateArchive(writer => writer.WriteFixedNormalVector(0.5, -1.0, 1.0));
+        var archive = BitWriter.CreateArchive(writer => writer.WriteFixedNormalVector(0.5, -1.0, 1.0));
         var context = new FieldDecodeContext();
 
         var value = PrimitiveDecoders.VectorNetQuantizeNormal.Decode(ref context, archive);
@@ -137,7 +137,7 @@ public class PrimitiveDecodersVectorTests
     [Test]
     public void RepMovement_DecodesRequiredFields()
     {
-        var archive = CreateArchive(writer =>
+        var archive = BitWriter.CreateArchive(writer =>
         {
             writer.WriteBit(false);
             writer.WriteBit(false);
@@ -172,7 +172,7 @@ public class PrimitiveDecodersVectorTests
     [Test]
     public void RepMovement_DecodesOptionalFields()
     {
-        var archive = CreateArchive(writer =>
+        var archive = BitWriter.CreateArchive(writer =>
         {
             writer.WriteBit(true);
             writer.WriteBit(true);
@@ -209,7 +209,7 @@ public class PrimitiveDecodersVectorTests
     [Test]
     public void RepMovement_DecodesByteQuantizedRotation()
     {
-        var archive = CreateArchive(writer =>
+        var archive = BitWriter.CreateArchive(writer =>
         {
             writer.WriteBit(false);
             writer.WriteBit(false);
@@ -255,7 +255,7 @@ public class PrimitiveDecodersVectorTests
         double z,
         int componentBitCount)
     {
-        var archive = CreateArchive(writer =>
+        var archive = BitWriter.CreateArchive(writer =>
             writer.WriteQuantizedVector(x, y, z, scaleFactor, componentBitCount));
 
         var vector = ArchiveVectorReaders.ReadQuantizedVector(archive, scaleFactor);
@@ -269,7 +269,7 @@ public class PrimitiveDecodersVectorTests
     [Test]
     public void ReadFixedVectorNormal_DecodesFixedComponents()
     {
-        var archive = CreateArchive(writer => writer.WriteFixedNormalVector(0.5, -1.0, 1.0));
+        var archive = BitWriter.CreateArchive(writer => writer.WriteFixedNormalVector(0.5, -1.0, 1.0));
 
         var vector = ArchiveVectorReaders.ReadFixedVectorNormal(archive);
 
@@ -287,13 +287,6 @@ public class PrimitiveDecodersVectorTests
         _ => throw new ArgumentOutOfRangeException(nameof(decoderName), decoderName, null),
     };
 
-    private static BitArchiveReader CreateArchive(Action<BitWriter> write)
-    {
-        var writer = new BitWriter();
-        write(writer);
-        return new BitArchiveReader(writer.ToArray(), writer.BitCount);
-    }
-
     private static void AssertVector(FVector vector, double x, double y, double z)
     {
         Assert.Multiple(() =>
@@ -302,160 +295,5 @@ public class PrimitiveDecodersVectorTests
             Assert.That(vector.Y, Is.EqualTo(y).Within(1e-9));
             Assert.That(vector.Z, Is.EqualTo(z).Within(1e-9));
         });
-    }
-
-    private sealed class BitWriter
-    {
-        private readonly List<bool> _bits = [];
-
-        public int BitCount => _bits.Count;
-
-        public void WriteBit(bool value) => _bits.Add(value);
-
-        public void WriteSerializedInt(uint value, int maxValue)
-        {
-            uint writtenValue = 0;
-            for (uint mask = 1; writtenValue + mask < maxValue; mask <<= 1)
-            {
-                var bit = (value & mask) != 0;
-                _bits.Add(bit);
-                if (bit)
-                {
-                    writtenValue |= mask;
-                }
-            }
-        }
-
-        public void WriteQuantizedVector(
-            double x,
-            double y,
-            double z,
-            int scaleFactor,
-            int componentBitCount)
-        {
-            var info = (uint)(componentBitCount | (1 << 6));
-            WriteSerializedInt(info, 1 << 7);
-            WriteSignedBits(RoundToInt(x * scaleFactor), componentBitCount);
-            WriteSignedBits(RoundToInt(y * scaleFactor), componentBitCount);
-            WriteSignedBits(RoundToInt(z * scaleFactor), componentBitCount);
-        }
-
-        public void WriteFixedNormalVector(double x, double y, double z)
-        {
-            WriteFixedNormalComponent(x);
-            WriteFixedNormalComponent(y);
-            WriteFixedNormalComponent(z);
-        }
-
-        public void WriteCompressedShortRotatorComponent(ushort value)
-        {
-            WriteBit(value != 0);
-            if (value != 0)
-            {
-                WriteUInt16(value);
-            }
-        }
-
-        public void WriteCompressedByteRotatorComponent(byte value)
-        {
-            WriteBit(value != 0);
-            if (value != 0)
-            {
-                WriteByte(value);
-            }
-        }
-
-        public void WriteIntPacked(uint value)
-        {
-            do
-            {
-                var byteValue = (byte)((value & 0x7F) << 1);
-                value >>= 7;
-                if (value != 0)
-                {
-                    byteValue |= 1;
-                }
-
-                WriteByte(byteValue);
-            } while (value != 0);
-        }
-
-        public void WriteSingle(float value) => WriteUInt32(BitConverter.SingleToUInt32Bits(value));
-
-        public void WriteDouble(double value) => WriteUInt64(BitConverter.DoubleToUInt64Bits(value));
-
-        public byte[] ToArray()
-        {
-            var bytes = new byte[(_bits.Count + 7) / 8];
-            for (var i = 0; i < _bits.Count; i++)
-            {
-                if (_bits[i])
-                {
-                    bytes[i >> 3] |= (byte)(1 << (i & 7));
-                }
-            }
-
-            return bytes;
-        }
-
-        private void WriteFixedNormalComponent(double value)
-        {
-            const int bias = 1 << 15;
-            const int maxDelta = (1 << 16) - 1;
-            const int scale = bias - 1;
-
-            var delta = RoundToInt(value * scale) + bias;
-            delta = Math.Clamp(delta, 0, maxDelta);
-            WriteSerializedInt((uint)delta, 1 << 16);
-        }
-
-        private void WriteUInt32(uint value)
-        {
-            foreach (var b in BitConverter.GetBytes(value))
-            {
-                WriteByte(b);
-            }
-        }
-
-        private void WriteUInt16(ushort value)
-        {
-            foreach (var b in BitConverter.GetBytes(value))
-            {
-                WriteByte(b);
-            }
-        }
-
-        private void WriteUInt64(ulong value)
-        {
-            foreach (var b in BitConverter.GetBytes(value))
-            {
-                WriteByte(b);
-            }
-        }
-
-        private void WriteByte(byte value)
-        {
-            for (var i = 0; i < 8; i++)
-            {
-                _bits.Add((value & (1 << i)) != 0);
-            }
-        }
-
-        private void WriteSignedBits(long value, int bitCount)
-        {
-            var mask = bitCount == 64 ? ulong.MaxValue : (1UL << bitCount) - 1;
-            WriteBits(bitCount, (ulong)value & mask);
-        }
-
-        private void WriteBits(int count, ulong value)
-        {
-            for (var i = 0; i < count; i++)
-            {
-                _bits.Add((value & (1UL << i)) != 0);
-            }
-        }
-
-        private static int RoundToInt(double value) =>
-            (int)Math.Round(value, MidpointRounding.AwayFromZero);
     }
 }

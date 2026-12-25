@@ -495,24 +495,24 @@ public class ValorantReplayReaderTests
         byte[]? encryptionKey = null,
         params byte[][] chunks)
     {
-        var bytes = new List<byte>();
-        AddUInt32(bytes, FileMagic);
-        AddUInt32(bytes, 7);
-        AddInt32(bytes, 1);
+        var bytes = new BitWriter();
+        bytes.WriteUInt32(FileMagic);
+        bytes.WriteUInt32(7);
+        bytes.WriteInt32(1);
         AddUnrealGuid(bytes, LocalReplayGuidA, LocalReplayGuidB, LocalReplayGuidC, LocalReplayGuidD);
-        AddInt32(bytes, 7);
-        AddInt32(bytes, 60000);
-        AddUInt32(bytes, 19);
-        AddUInt32(bytes, 1234);
-        AddFString(bytes, "Replay");
-        AddUInt32(bytes, 0);
-        AddInt64(bytes, 42);
-        AddUInt32(bytes, compressed ? 1u : 0u);
-        AddUInt32(bytes, encrypted ? 1u : 0u);
+        bytes.WriteInt32(7);
+        bytes.WriteInt32(60000);
+        bytes.WriteUInt32(19);
+        bytes.WriteUInt32(1234);
+        bytes.WriteFString("Replay");
+        bytes.WriteUInt32(0);
+        bytes.WriteInt64(42);
+        bytes.WriteUInt32(compressed ? 1u : 0u);
+        bytes.WriteUInt32(encrypted ? 1u : 0u);
         AddByteArray(bytes, encryptionKey ?? []);
         foreach (var chunk in chunks)
         {
-            bytes.AddRange(chunk);
+            bytes.WriteBytes(chunk);
         }
 
         return bytes.ToArray();
@@ -528,65 +528,64 @@ public class ValorantReplayReaderTests
         byte[] payload,
         int? memorySizeInBytes = null)
     {
-        var data = new List<byte>();
-        AddUInt32(data, startTime);
-        AddUInt32(data, endTime);
-        AddInt32(data, payload.Length);
-        AddInt32(data,
-            memorySizeInBytes ??
+        var data = new BitWriter();
+        data.WriteUInt32(startTime);
+        data.WriteUInt32(endTime);
+        data.WriteInt32(payload.Length);
+        data.WriteInt32(memorySizeInBytes ??
             (payload.Length == 0 ? 0 : BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(0, 4))));
-        data.AddRange(payload);
+        data.WriteBytes(payload);
         return RawChunk(ReplayChunkType.ReplayData, data.ToArray());
     }
 
     private static byte[] RawChunk(ReplayChunkType chunkType, int sizeInBytes, byte[] payload)
     {
-        var bytes = new List<byte>();
-        AddUInt32(bytes, (uint)chunkType);
-        AddInt32(bytes, sizeInBytes);
-        bytes.AddRange(payload);
+        var bytes = new BitWriter();
+        bytes.WriteUInt32((uint)chunkType);
+        bytes.WriteInt32(sizeInBytes);
+        bytes.WriteBytes(payload);
         return bytes.ToArray();
     }
 
     private static byte[] RawChunk(ReplayChunkType chunkType, byte[] payload)
     {
-        var bytes = new List<byte>();
-        AddUInt32(bytes, (uint)chunkType);
-        AddInt32(bytes, payload.Length);
-        bytes.AddRange(payload);
+        var bytes = new BitWriter();
+        bytes.WriteUInt32((uint)chunkType);
+        bytes.WriteInt32(payload.Length);
+        bytes.WriteBytes(payload);
         return bytes.ToArray();
     }
 
     private static byte[] BuildHeader(string branch = "++Ares-Core+release-12.10")
     {
-        var bytes = new List<byte>();
-        AddUInt32(bytes, Constants.NetworkMagic);
-        AddUInt32(bytes, Constants.ExpectedNetworkVersion);
-        AddInt32(bytes, 0);
-        AddUInt32(bytes, 0x11223344u);
-        AddUInt32(bytes, Constants.ExpectedEngineNetworkProtocolVersion);
-        AddUInt32(bytes, 0);
+        var bytes = new BitWriter();
+        bytes.WriteUInt32(Constants.NetworkMagic);
+        bytes.WriteUInt32(Constants.ExpectedNetworkVersion);
+        bytes.WriteInt32(0);
+        bytes.WriteUInt32(0x11223344u);
+        bytes.WriteUInt32(Constants.ExpectedEngineNetworkProtocolVersion);
+        bytes.WriteUInt32(0);
         AddUnrealGuid(bytes, 0x00112233u, 0x44556677u, 0x8899AABBu, 0xCCDDEEFFu);
-        AddUInt16(bytes, 5);
-        AddUInt16(bytes, 3);
-        AddUInt16(bytes, 2);
-        AddUInt32(bytes, 123456u);
-        AddFString(bytes, branch);
-        AddUInt32(bytes, 3);
-        bytes.AddRange([49, 56, 0]);
-        AddUInt32(bytes, 522u);
-        AddUInt32(bytes, 1009u);
-        AddUInt32(bytes, branch == "++Ares-Core+release-13.00" ? 80u : 77u);
-        AddInt32(bytes, 0);
-        AddUInt32(bytes, 0);
-        AddInt32(bytes, 0);
-        AddUInt32(bytes, 0);
-        AddUInt32(bytes, 0);
-        AddUInt32(bytes, 0);
-        AddUInt32(bytes, 0);
-        AddFString(bytes, "Windows");
-        bytes.Add(7);
-        bytes.Add((byte)BuildTargetType.Client);
+        bytes.WriteUInt16(5);
+        bytes.WriteUInt16(3);
+        bytes.WriteUInt16(2);
+        bytes.WriteUInt32(123456u);
+        bytes.WriteFString(branch);
+        bytes.WriteUInt32(3);
+        bytes.WriteBytes([49, 56, 0]);
+        bytes.WriteUInt32(522u);
+        bytes.WriteUInt32(1009u);
+        bytes.WriteUInt32(branch == "++Ares-Core+release-13.00" ? 80u : 77u);
+        bytes.WriteInt32(0);
+        bytes.WriteUInt32(0);
+        bytes.WriteInt32(0);
+        bytes.WriteUInt32(0);
+        bytes.WriteUInt32(0);
+        bytes.WriteUInt32(0);
+        bytes.WriteUInt32(0);
+        bytes.WriteFString("Windows");
+        bytes.WriteByte(7);
+        bytes.WriteByte((byte)BuildTargetType.Client);
         return bytes.ToArray();
     }
 
@@ -601,142 +600,47 @@ public class ValorantReplayReaderTests
 
     private static byte[] BuildDemoFrame(byte[] packet)
     {
-        var bytes = new List<byte>();
-        AddInt32(bytes, 7);
-        AddSingle(bytes, 12.5f);
-        AddIntPacked(bytes, 0);
-        AddIntPacked(bytes, 0);
-        AddIntPacked(bytes, 0);
-        AddIntPacked(bytes, 0);
-        AddInt32(bytes, packet.Length);
-        bytes.AddRange(packet);
-        AddInt32(bytes, 0);
+        var bytes = new BitWriter();
+        bytes.WriteInt32(7);
+        bytes.WriteSingle(12.5f);
+        bytes.WriteIntPacked(0);
+        bytes.WriteIntPacked(0);
+        bytes.WriteIntPacked(0);
+        bytes.WriteIntPacked(0);
+        bytes.WriteInt32(packet.Length);
+        bytes.WriteBytes(packet);
+        bytes.WriteInt32(0);
         return bytes.ToArray();
     }
 
     private static byte[] BuildRawPacket()
     {
-        var bits = new List<bool>();
-        AddBit(bits, false); // bControl
-        AddBit(bits, false); // bIsReplicationPaused
-        AddBit(bits, false); // bReliable
-        AddIntPackedBits(bits, 0);
-        AddBit(bits, false); // bHasPackageMapExports
-        AddBit(bits, false); // bHasMustBeMappedGUIDs
-        AddBit(bits, false); // bPartial
-        AddBit(bits, false); // Valorant specific bit
-        AddSerializedIntBits(bits, 0, Constants.MaxPacketSizeInBits);
+        var bits = new BitWriter();
+        bits.WriteBit(false); // bControl
+        bits.WriteBit(false); // bIsReplicationPaused
+        bits.WriteBit(false); // bReliable
+        bits.WriteIntPacked(0);
+        bits.WriteBit(false); // bHasPackageMapExports
+        bits.WriteBit(false); // bHasMustBeMappedGUIDs
+        bits.WriteBit(false); // bPartial
+        bits.WriteBit(false); // Valorant specific bit
+        bits.WriteSerializedInt(0, Constants.MaxPacketSizeInBits);
 
-        var packet = new byte[(bits.Count + 1 + 7) / 8];
-        for (var i = 0; i < bits.Count; i++)
-        {
-            if (bits[i])
-            {
-                packet[i >> 3] |= (byte)(1 << (i & 7));
-            }
-        }
-
-        packet[bits.Count >> 3] |= (byte)(1 << (bits.Count & 7));
-        return packet;
+        return bits.ToPacket();
     }
 
-    private static void AddBit(List<bool> bits, bool value) => bits.Add(value);
-
-    private static void AddIntPackedBits(List<bool> bits, uint value)
+    private static void AddByteArray(BitWriter bytes, byte[] value)
     {
-        do
-        {
-            var nextByte = (byte)((value & 0x7F) << 1);
-            value >>= 7;
-            if (value != 0)
-            {
-                nextByte |= 1;
-            }
-
-            for (var i = 0; i < 8; i++)
-            {
-                bits.Add((nextByte & (1 << i)) != 0);
-            }
-        } while (value != 0);
+        bytes.WriteInt32(value.Length);
+        bytes.WriteBytes(value);
     }
 
-    private static void AddSerializedIntBits(List<bool> bits, uint value, int maxValue)
+    private static void AddUnrealGuid(BitWriter bytes, uint a, uint b, uint c, uint d)
     {
-        for (uint mask = 1; value + mask < maxValue; mask <<= 1)
-        {
-            bits.Add((value & mask) != 0);
-        }
-    }
-
-    private static void AddFString(List<byte> bytes, string value)
-    {
-        var encoded = System.Text.Encoding.UTF8.GetBytes(value + '\0');
-        AddInt32(bytes, encoded.Length);
-        bytes.AddRange(encoded);
-    }
-
-    private static void AddByteArray(List<byte> bytes, byte[] value)
-    {
-        AddInt32(bytes, value.Length);
-        bytes.AddRange(value);
-    }
-
-    private static void AddUnrealGuid(List<byte> bytes, uint a, uint b, uint c, uint d)
-    {
-        AddUInt32(bytes, a);
-        AddUInt32(bytes, b);
-        AddUInt32(bytes, c);
-        AddUInt32(bytes, d);
-    }
-
-    private static void AddUInt16(List<byte> bytes, ushort value)
-    {
-        Span<byte> buffer = stackalloc byte[2];
-        BinaryPrimitives.WriteUInt16LittleEndian(buffer, value);
-        bytes.AddRange(buffer.ToArray());
-    }
-
-    private static void AddUInt32(List<byte> bytes, uint value)
-    {
-        Span<byte> buffer = stackalloc byte[4];
-        BinaryPrimitives.WriteUInt32LittleEndian(buffer, value);
-        bytes.AddRange(buffer.ToArray());
-    }
-
-    private static void AddInt32(List<byte> bytes, int value)
-    {
-        Span<byte> buffer = stackalloc byte[4];
-        BinaryPrimitives.WriteInt32LittleEndian(buffer, value);
-        bytes.AddRange(buffer.ToArray());
-    }
-
-    private static void AddInt64(List<byte> bytes, long value)
-    {
-        Span<byte> buffer = stackalloc byte[8];
-        BinaryPrimitives.WriteInt64LittleEndian(buffer, value);
-        bytes.AddRange(buffer.ToArray());
-    }
-
-    private static void AddSingle(List<byte> bytes, float value)
-    {
-        Span<byte> buffer = stackalloc byte[4];
-        BinaryPrimitives.WriteSingleLittleEndian(buffer, value);
-        bytes.AddRange(buffer.ToArray());
-    }
-
-    private static void AddIntPacked(List<byte> bytes, uint value)
-    {
-        do
-        {
-            var nextByte = (byte)((value & 0x7F) << 1);
-            value >>= 7;
-            if (value != 0)
-            {
-                nextByte |= 1;
-            }
-
-            bytes.Add(nextByte);
-        } while (value != 0);
+        bytes.WriteUInt32(a);
+        bytes.WriteUInt32(b);
+        bytes.WriteUInt32(c);
+        bytes.WriteUInt32(d);
     }
 
     private sealed class FakeOodleDecompressor : IOodleDecompressor
