@@ -4,7 +4,6 @@ using Replay.Models.Replay;
 using Replay.Models.Unreal;
 using Replay.Unreal.Parsing;
 using Replay.Valorant.Descriptors.Agents.Terra;
-using Replay.Valorant.Flashes.Descriptors;
 
 namespace Replay.Valorant.Descriptors.Agents;
 

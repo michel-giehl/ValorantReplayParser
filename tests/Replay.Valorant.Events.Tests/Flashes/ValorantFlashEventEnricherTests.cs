@@ -2,7 +2,6 @@ using Replay.Models.Descriptors;
 using Replay.Models.Events;
 using Replay.Models.Net;
 using Replay.Models.Unreal;
-using Replay.Unreal.Parsing;
 using Replay.Valorant.Descriptors.Agents;
 using Replay.Valorant.Events.Flashes;
 using Replay.Valorant.Flashes.Descriptors;
@@ -144,7 +143,6 @@ public class ValorantFlashEventEnricherTests
             Assert.That(sink.Events.OfType<ValorantFlashExploded>().Single().FlashActorNetGuid, Is.EqualTo(100));
         });
     }
-
 
     [Test]
     public void Emit_BreachWithoutExitResult_PreservesMovementFallback()

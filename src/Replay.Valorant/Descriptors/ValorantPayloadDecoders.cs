@@ -1,6 +1,5 @@
 using Replay.Encoding.Archives;
 using Replay.Models.Descriptors;
-using Replay.Models.Diagnostics;
 using Replay.Models.Events;
 using Replay.Unreal.Parsing;
 

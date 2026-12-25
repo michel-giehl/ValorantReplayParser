@@ -54,7 +54,6 @@ public class ValorantNearsightEventEnricherTests
         });
     }
 
-
     [Test]
     public void Emit_OmenTargetEffect_EmitsCastPathHitAndObservedInterval()
     {

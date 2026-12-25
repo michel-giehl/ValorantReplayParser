@@ -1,7 +1,6 @@
 using Replay.Models.Descriptors;
 using Replay.Models.Events;
 using Replay.Models.Net;
-using Replay.Valorant.Combat;
 using Replay.Valorant.Events.Combat;
 using Replay.Valorant.GameState;
 

@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using Replay.Encoding.Archives;
 using Replay.Models.Errors;
 using Replay.Models.Net;
