@@ -5,7 +5,7 @@ using Replay.Unreal.Readers;
 
 namespace Replay.Unreal.Bunches;
 
-internal sealed class ActorChannelLifecycleService : IActorChannelLifecycleService
+internal sealed class ActorChannelLifecycleService
 {
     private readonly ReplayReaderContext _context;
 
@@ -14,7 +14,7 @@ internal sealed class ActorChannelLifecycleService : IActorChannelLifecycleServi
         _context = context;
     }
 
-    public void OpenActor(ActorChannelState channel, BunchPayloadStats stats)
+    public void OpenActor(ActorChannelState channel)
     {
         var actorNetGuid = channel.ActorNetGuid;
         if (!actorNetGuid.IsValid)
@@ -52,7 +52,6 @@ internal sealed class ActorChannelLifecycleService : IActorChannelLifecycleServi
         channel.CloseTimeSeconds = _context.CurrentTimeSeconds;
         channel.CloseReason = header.CloseReason;
         stats.ActorChannelCloseCount++;
-
 
         if (channel.ActorNetGuid.IsValid)
         {

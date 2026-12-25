@@ -7,7 +7,7 @@ using Replay.Unreal.Parsing;
 
 namespace Replay.Unreal.Bunches;
 
-internal sealed class NewActorSerializer : INewActorSerializer
+internal sealed class NewActorSerializer
 {
     private readonly PackageMapReader _packageMapReader;
     private readonly NetGuidCache _netGuidCache;
