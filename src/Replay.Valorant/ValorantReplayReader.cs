@@ -9,6 +9,7 @@ using Replay.Models.Events;
 using Replay.Models.Net;
 using Replay.Models.Replay;
 using Replay.Models.Results;
+using Replay.Unreal.Bunches.Payload;
 using Replay.Unreal.Chunks;
 using Replay.Unreal.Readers;
 using Replay.Valorant.Descriptors;
@@ -31,8 +32,6 @@ public sealed class ValorantReplayReader
     private const uint ExpectedGameNetworkProtocolVersion = 0;
     private const uint ExpectedUE4Version = 522;
     private const uint ExpectedUE5Version = 1009;
-
-    private static readonly PayloadTransformRegistry PayloadTransforms = PayloadTransformRegistry.CreateDefault();
 
     private readonly IOodleDecompressor? _injectedDecompressor;
     private readonly IReplayDataChunkHandler? _injectedChunkHandler;
@@ -489,7 +488,7 @@ public sealed class ValorantReplayReader
 
         try
         {
-            _ = PayloadTransforms.GetRequired(replayVersion.Branch);
+            _ = PayloadTransformSupport.DefaultRegistry.GetRequired(replayVersion.Branch);
         }
         catch (UnsupportedPayloadTransformVersionException)
         {
