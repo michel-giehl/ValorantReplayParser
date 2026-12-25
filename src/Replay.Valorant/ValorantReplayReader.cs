@@ -9,6 +9,7 @@ using Replay.Models.Events;
 using Replay.Models.Net;
 using Replay.Models.Replay;
 using Replay.Models.Results;
+using Replay.Unreal.Bunches.Payload;
 using Replay.Unreal.Chunks;
 using Replay.Unreal.Readers;
 using Replay.Valorant.Descriptors;
@@ -31,8 +32,6 @@ public sealed class ValorantReplayReader
     private const uint ExpectedGameNetworkProtocolVersion = 0;
     private const uint ExpectedUE4Version = 522;
     private const uint ExpectedUE5Version = 1009;
-
-    private static readonly PayloadTransformRegistry PayloadTransforms = PayloadTransformRegistry.CreateDefault();
 
     private readonly IOodleDecompressor? _injectedDecompressor;
     private readonly IReplayDataChunkHandler? _injectedChunkHandler;
@@ -340,21 +339,13 @@ public sealed class ValorantReplayReader
         stats.ActorChannelOpenCount,
         stats.ActorChannelCloseCount,
         stats.ActorSerializeNewActorCount,
-        stats.DynamicOpenPayloadBunchCount,
-        stats.DynamicOpenPayloadBitsSkipped,
         stats.ContentBlockCount,
         stats.ActorContentBlockCount,
         stats.SubobjectContentBlockCount,
         stats.DeletedContentBlockCount,
         stats.RepLayoutContentBlockCount,
         stats.ContentPayloadBitsSkipped,
-        stats.ContentPayloadBitsParsed,
-        stats.MalformedPayloadCount,
-        stats.MalformedPayloadExceptionCount,
-        stats.MalformedMustBeMappedGuidCount,
-        stats.MalformedActorOpenCount,
-        stats.MalformedContentBlockCount,
-        stats.TrailingPayloadCount);
+        stats.ContentPayloadBitsParsed);
 
     private static ValorantReplayMetadata CloneMetadata(ValorantReplayMetadata metadata)
     {
@@ -489,7 +480,7 @@ public sealed class ValorantReplayReader
 
         try
         {
-            _ = PayloadTransforms.GetRequired(replayVersion.Branch);
+            _ = PayloadTransformSupport.DefaultRegistry.GetRequired(replayVersion.Branch);
         }
         catch (UnsupportedPayloadTransformVersionException)
         {

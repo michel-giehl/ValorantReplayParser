@@ -1,4 +1,3 @@
-using Replay.Encoding.Net;
 using Replay.Models.Descriptors;
 using Replay.Models.Events;
 using Replay.Models.Unreal;
@@ -15,7 +14,7 @@ public class ValorantFootstepEventEnricherTests
     public void Emit_FootstepEffect_EmitsStepWithCharacterIdentityBeforeNativeRpc()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantFootstepEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         RegisterPlayer(enricher, 20, 30, "jett");
         var rpc = Rpc(1.5f, 4, Effect("FXC_Footstep", 20, material: 5, intensity: 1));
         enricher.Emit(rpc);
@@ -44,7 +43,7 @@ public class ValorantFootstepEventEnricherTests
     public void Emit_JumpEffects_MapToTheirKinds(string container, ValorantFootstepKind kind)
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantFootstepEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         enricher.Emit(Rpc(2, 5, Effect(container, 20, material: 1, intensity: 1)));
 
         var step = sink.Events.OfType<ValorantFootstepReceived>().Single();
@@ -61,7 +60,7 @@ public class ValorantFootstepEventEnricherTests
     public void Emit_OtherLocationalEffectsAndUndecodedRpcs_OnlyForwardTheNativeEvent()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantFootstepEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         enricher.Emit(Rpc(1, 1, Effect("FXC_Gun_Bounce", 20, material: 1, intensity: 1)));
         enricher.Emit(Rpc(1, 2, Effect("FXC_Footstep", 20, material: 1, intensity: 1)) with { WasDecoded = false });
         enricher.Emit(Rpc(1, 3, new ClientPlayOneShotEffectAtLocationParameters()));
@@ -92,7 +91,7 @@ public class ValorantFootstepEventEnricherTests
     };
 
     private static void RegisterPlayer(
-        ValorantFootstepEventEnricher enricher,
+        ValorantEventEnricher enricher,
         uint characterNetGuid,
         uint playerStateNetGuid,
         string subject)

@@ -13,7 +13,7 @@ public class RemoteCharacterMovementTests
     public void ComponentDataStream_DecodesMovementSection()
     {
         var payload = BuildComponentDataStreamPayload();
-        using var archive = new BitArchiveReader(payload.Bytes, payload.BitCount);
+        using var archive = payload.ToArchive();
 
         var stream = ComponentDataStream.Decode(archive);
 
@@ -35,7 +35,7 @@ public class RemoteCharacterMovementTests
     public void ComponentDataStream_DecodesByteWrappedPayload()
     {
         var payload = BuildComponentDataStreamPayload();
-        using var archive = new BitArchiveReader(payload.Bytes, payload.BitCount);
+        using var archive = payload.ToArchive();
 
         var stream = ComponentDataStream.Decode(archive);
 
@@ -60,7 +60,7 @@ public class RemoteCharacterMovementTests
     public void ComponentDataStream_DecodesVariant1QuantizedVelocity()
     {
         var payload = BuildComponentDataStreamPayload(useVariant1: true);
-        using var archive = new BitArchiveReader(payload.Bytes, payload.BitCount);
+        using var archive = payload.ToArchive();
 
         var stream = ComponentDataStream.Decode(archive);
 
@@ -81,7 +81,7 @@ public class RemoteCharacterMovementTests
     public void ComponentDataStream_DecodesAllMovesButKeepsOnlyLatestMove()
     {
         var payload = BuildComponentDataStreamPayload(includeSecondMove: true);
-        using var archive = new BitArchiveReader(payload.Bytes, payload.BitCount);
+        using var archive = payload.ToArchive();
 
         var stream = ComponentDataStream.Decode(archive);
 
@@ -102,7 +102,7 @@ public class RemoteCharacterMovementTests
     {
         var decoder = GetRemoteCharacterUpdatesDecoder();
         var payload = BuildRemoteCharacterUpdatesRpcPayload();
-        using var archive = new BitArchiveReader(payload.Bytes, payload.BitCount);
+        using var archive = payload.ToArchive();
         var eventSink = new CapturingReplayEventSink();
         var context = new FieldDecodeContext
         {
@@ -141,7 +141,7 @@ public class RemoteCharacterMovementTests
         return (IRpcDecoder)rpc.Decoder!;
     }
 
-    private static PayloadData BuildRemoteCharacterUpdatesRpcPayload()
+    private static BitWriter BuildRemoteCharacterUpdatesRpcPayload()
     {
         var componentDataStream = BuildComponentDataStreamPayload();
 
@@ -151,13 +151,13 @@ public class RemoteCharacterMovementTests
         update.WriteUInt32(1234);
         update.WriteIntPacked(4);
         update.WriteIntPacked((uint)componentDataStream.BitCount);
-        update.WriteBits(componentDataStream.Bytes, componentDataStream.BitCount);
+        update.Append(componentDataStream);
         update.WriteIntPacked(0);
 
         var array = new BitWriter();
         array.WriteIntPacked(1);
         array.WriteIntPacked(1);
-        array.WriteBits(update);
+        array.Append(update);
         array.WriteIntPacked(0);
 
         var rpc = new BitWriter();
@@ -167,12 +167,12 @@ public class RemoteCharacterMovementTests
         rpc.WriteBit(false);
         rpc.WriteIntPacked(2);
         rpc.WriteIntPacked((uint)array.BitCount);
-        rpc.WriteBits(array);
+        rpc.Append(array);
         rpc.WriteIntPacked(0);
-        return new PayloadData(rpc.ToArray(), rpc.BitCount);
+        return rpc;
     }
 
-    private static PayloadData BuildComponentDataStreamPayload(
+    private static BitWriter BuildComponentDataStreamPayload(
         bool useVariant1 = false,
         bool includeSecondMove = false)
     {
@@ -188,7 +188,7 @@ public class RemoteCharacterMovementTests
 
         movement.WriteBits(0, 3);
         var payload = new BitWriter();
-        payload.WriteBits(movement);
+        payload.Append(movement);
         payload.WriteUInt16((ushort)(movement.BitCount + 16 + 8));
         payload.WriteByte(0xA3);
         payload.WriteByte(0xA4);
@@ -197,7 +197,7 @@ public class RemoteCharacterMovementTests
         wrapped.WriteUInt32((uint)data.Length);
         wrapped.WriteBits(data, data.Length * 8);
         wrapped.WriteByte((byte)((8 - payload.BitCount % 8) % 8));
-        return new PayloadData(wrapped.ToArray(), wrapped.BitCount);
+        return wrapped;
     }
 
     private static void WriteMove(
@@ -227,7 +227,7 @@ public class RemoteCharacterMovementTests
         if (useVariant1)
         {
             movement.WriteBit(true);
-            movement.WriteQuantizedVectorScaled(4.0, 5.0, 6.0, scaleFactor: 10, componentBitCount: 10);
+            movement.WriteQuantizedVector(4.0, 5.0, 6.0, scaleFactor: 10, componentBitCount: 10);
         }
         else
         {
@@ -238,128 +238,10 @@ public class RemoteCharacterMovementTests
         movement.WriteBit(false);
     }
 
-    private readonly record struct PayloadData(byte[] Bytes, int BitCount);
-
     private sealed class CapturingReplayEventSink : IReplayEventSink
     {
         public List<ReplayEvent> Events { get; } = [];
 
         public void Emit(ReplayEvent replayEvent) => Events.Add(replayEvent);
-    }
-
-    private sealed class BitWriter
-    {
-        private readonly List<bool> _bits = [];
-
-        public int BitCount => _bits.Count;
-
-        public void WriteBit(bool value) => _bits.Add(value);
-
-        public void WriteBits(int value, int bitCount)
-        {
-            for (var i = 0; i < bitCount; i++)
-            {
-                WriteBit((value & (1 << i)) != 0);
-            }
-        }
-
-        public void WriteBits(BitWriter writer) => WriteBits(writer.ToArray(), writer.BitCount);
-
-        public void WriteBits(byte[] bytes, int bitCount)
-        {
-            for (var i = 0; i < bitCount; i++)
-            {
-                WriteBit((bytes[i >> 3] & (1 << (i & 7))) != 0);
-            }
-        }
-
-        public void WriteByte(byte value) => WriteBits(value, 8);
-
-        public void WriteUInt16(ushort value)
-        {
-            WriteByte((byte)value);
-            WriteByte((byte)(value >> 8));
-        }
-
-        public void WriteUInt32(uint value)
-        {
-            WriteByte((byte)value);
-            WriteByte((byte)(value >> 8));
-            WriteByte((byte)(value >> 16));
-            WriteByte((byte)(value >> 24));
-        }
-
-        public void WriteSingle(float value) => WriteUInt32(BitConverter.SingleToUInt32Bits(value));
-
-        public void WriteIntPacked(uint value)
-        {
-            do
-            {
-                var byteValue = (byte)((value & 0x7F) << 1);
-                value >>= 7;
-                if (value != 0)
-                {
-                    byteValue |= 1;
-                }
-
-                WriteByte(byteValue);
-            } while (value != 0);
-        }
-
-        public void WriteSerializedInt(uint value, int maxValue)
-        {
-            uint writtenValue = 0;
-            for (uint mask = 1; writtenValue + mask < maxValue; mask <<= 1)
-            {
-                var bit = (value & mask) != 0;
-                WriteBit(bit);
-                if (bit)
-                {
-                    writtenValue |= mask;
-                }
-            }
-        }
-
-        public void WriteQuantizedVectorScaled(
-            double x,
-            double y,
-            double z,
-            int scaleFactor,
-            int componentBitCount)
-        {
-            var info = (uint)(componentBitCount | (1 << 6));
-            WriteSerializedInt(info, 1 << 7);
-            WriteSignedBits((long)Math.Round(x * scaleFactor), componentBitCount);
-            WriteSignedBits((long)Math.Round(y * scaleFactor), componentBitCount);
-            WriteSignedBits((long)Math.Round(z * scaleFactor), componentBitCount);
-        }
-
-        private void WriteSignedBits(long value, int bitCount)
-        {
-            var mask = bitCount == 64 ? ulong.MaxValue : (1UL << bitCount) - 1;
-            WriteBits((ulong)value & mask, bitCount);
-        }
-
-        private void WriteBits(ulong value, int bitCount)
-        {
-            for (var i = 0; i < bitCount; i++)
-            {
-                WriteBit((value & (1UL << i)) != 0);
-            }
-        }
-
-        public byte[] ToArray()
-        {
-            var bytes = new byte[(_bits.Count + 7) / 8];
-            for (var i = 0; i < _bits.Count; i++)
-            {
-                if (_bits[i])
-                {
-                    bytes[i >> 3] |= (byte)(1 << (i & 7));
-                }
-            }
-
-            return bytes;
-        }
     }
 }

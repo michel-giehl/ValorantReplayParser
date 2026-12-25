@@ -1,7 +1,6 @@
 using Replay.Encoding.Archives;
 using Replay.Models.Descriptors;
 using Replay.Models.Unreal;
-using Replay.Unreal.Parsing;
 using Replay.Valorant.Descriptors;
 using Replay.Valorant.Descriptors.Agents;
 using Replay.Valorant.Descriptors.Agents.Cable;
@@ -72,15 +71,18 @@ public sealed class SentinelDescriptorTests
     [Test]
     public void NamedFlagsAndObjectReferencesPreserveMissingAndFalse()
     {
-        var actor = new AbilityActorDescriptor("/Game/Test", new HashSet<string> { "IsBurrowed", "Target" }, ERotatorQuantization.ByteComponents);
-        Assert.That(actor.IsBurrowed, Is.Null);
-        Assert.That(actor.Target, Is.Null);
-        Assert.That(actor.Fields.Any(f => f.PropertyName == "Owner"), Is.False);
-        Assert.That(DecodeField(actor, "IsBurrowed", "AA==", 1).BoolValue, Is.False);
-        Assert.That(DecodeField(actor, "IsBurrowed", "AQ==", 1).BoolValue, Is.True);
-        Assert.That(DecodeField(actor, "Target", "FRY=", 16).ObjectReferenceValue.NetGuid, Is.EqualTo(1418));
-        Assert.Throws<ArchiveReadException>(() => DecodeField(actor, "Target", "FRY=", 8));
-        Assert.That(actor.HasDecoded(nameof(actor.IsBurrowed)), Is.False);
+        const string alarmbot = "/Game/Characters/Killjoy/S0/Ability_Q/Pawn_Killjoy_Q_StealthAlarmbot.Pawn_Killjoy_Q_StealthAlarmbot_C";
+        const string removableNet = "/Game/Characters/Cable/S0/Ability_4/GameObject_Cable_4_RemovableNet.GameObject_Cable_4_RemovableNet_C";
+        Assert.That(DecodeField(alarmbot, "IsBurrowed", "AA==", 1).BoolValue, Is.False);
+        Assert.That(DecodeField(alarmbot, "IsBurrowed", "AQ==", 1).BoolValue, Is.True);
+        Assert.That(DecodeField(removableNet, "Target", "FRY=", 16).ObjectReferenceValue.NetGuid, Is.EqualTo(1418));
+        Assert.Throws<ArchiveReadException>(() => DecodeField(removableNet, "Target", "FRY=", 8));
+
+        var untouched = new AbilityActorDescriptor("/Game/Test", new HashSet<string> { "IsBurrowed", "Target" }, ERotatorQuantization.ByteComponents);
+        Assert.That(untouched.IsBurrowed, Is.Null);
+        Assert.That(untouched.Target, Is.Null);
+        Assert.That(untouched.HasDecoded(nameof(untouched.IsBurrowed)), Is.False);
+        Assert.That(untouched.Fields.Any(f => f.PropertyName == "Owner"), Is.False);
     }
 
     [Test]
@@ -88,37 +90,18 @@ public sealed class SentinelDescriptorTests
     {
         // d9a807b2, packet 360044. Array elements retain the exported handle 2.
         const string raw = "BGBSrgUIIlAsBAwCBQAAAMDRquGAAAAAgKQRY4GT9yTL2cDrgAAIDAIFlv+T7YPK4YDO857KzNdigaGxy1wvH+yAAAwMAgXuZG2tbhPjgPozF8GPf2CBUQcn9Rvy74AAEAwCBdSx0iXjXeSAwLGEWQdJXIFxWB+qnMnzgAAUDAIFCrtuuhro5ICI7QOIkFBagcE+KoX5ZPWAABgMAgX0d1I2TB/igAocQgaVsFeBzYADB1gx9oAAHAwCBSKP91s8fdqAxppowWoXU4GxXFk7Wpf3gAAgDAIF+Nnd23uK0IBoNkZk+GZOgY1eRSxxBPmAACQMAgXQbMWgLKfGgLYhxXTNvUmBKROiZFFv+oAAKAwCBQLb2BdKRbmAVJyb4PkERYF9UiDB9N77gAAsDAIFAAAAgLTrpYAAAACAgXVAgQEAAEAEQv2AAAAAAA==";
-        var descriptor = new CableGeometryParameters("spline-function", "spline");
-        var payload = ParseFunction(descriptor, raw, 2641);
+        const string function = "/Game/Characters/Cable/S0/Ability_X/GameObject_Spline.GameObject_Spline_C:Multicast_InitializeSpline";
+        var group = CatalogDecoding.Bind(function);
+        var payload = (CableGeometryParameters)CatalogDecoding.Parse(group, Convert.FromBase64String(raw), 2641);
         Assert.That(payload.Points, Has.Length.EqualTo(11));
         Assert.That(payload.HasDecoded(nameof(payload.Points)), Is.True);
         Assert.That(payload.Points![0].Position!.Value.X, Is.EqualTo(269.3381042480469).Within(0.001));
         Assert.That(payload.Points[0].Position!.Value.Y, Is.EqualTo(-4488.8212890625).Within(0.001));
         Assert.That(payload.Points.All(p => p.HasDecoded(nameof(p.Position))), Is.True);
         Assert.That(payload.Pulling, Is.Null);
-        Assert.Throws<Models.Errors.InvalidReplayDataException>(() => ParseFunction(descriptor, raw, 2541));
+        Assert.Throws<Models.Errors.InvalidReplayDataException>(() => CatalogDecoding.Parse(group, Convert.FromBase64String(raw), 2541));
     }
 
-    private static CableGeometryParameters ParseFunction(CableGeometryParameters descriptor, string raw, int bits)
-    {
-        var fields = new FieldBinding[descriptor.Fields.Max(f => (int)f.Handle!.Value) + 1];
-        foreach (var field in descriptor.Fields)
-            fields[field.Handle!.Value] = new() { Enabled = true, Decoder = (IFieldDecoder)field.Decoder!,
-                Name = field.PropertyName, TargetProperty = field.TargetProperty, Categories = ExportCategory.Ability };
-        var group = new BoundExportGroup { SourceDescriptor = descriptor, FieldsByHandle = fields,
-            Grammar = FieldStreamGrammar.FunctionParameters, Enabled = true };
-        var context = new FieldDecodeContext();
-        using var archive = new BitArchiveReader(Convert.FromBase64String(raw), bits);
-        var result = new FieldPayloadParser().ParseRepLayoutProperties(archive, group, ref context);
-        Assert.That(archive.AtEnd, Is.True);
-        return (CableGeometryParameters)result.Payload!;
-    }
-    private static DecodedFieldValue DecodeField(ExportGroupDescriptor descriptor, string field, string raw, int bits)
-    {
-        using var archive = new BitArchiveReader(Convert.FromBase64String(raw), bits);
-        var context = new FieldDecodeContext();
-        var value = ((IFieldDecoder)descriptor.Fields.Single(f => f.PropertyName == field).Decoder!).Decode(ref context, archive);
-        Assert.That(archive.AtEnd, Is.True);
-        return value;
-    }
+    private static DecodedFieldValue DecodeField(string path, string field, string raw, int bits) =>
+        CatalogDecoding.DecodeField(path, field, Convert.FromBase64String(raw), bits);
 }

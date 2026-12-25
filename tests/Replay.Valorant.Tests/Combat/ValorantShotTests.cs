@@ -1,8 +1,6 @@
-using Replay.Encoding.Archives;
 using Replay.Encoding.Net;
 using Replay.Models.Events;
 using Replay.Models.Net;
-using Replay.Models.Unreal;
 using Replay.Unreal.Parsing;
 using Replay.Valorant.Combat;
 using Replay.Valorant.Descriptors;
@@ -15,8 +13,7 @@ public class ValorantShotTests
     [Test]
     public void DescriptorPipeline_DecodesContinuousEffectWithoutEmittingEvents()
     {
-        var descriptor = new ReplayPlayContinuousEffectAtLocationParameters();
-        var boundGroup = CreateBoundGroup(descriptor);
+        var boundGroup = CatalogDecoding.Bind(new ReplayPlayContinuousEffectAtLocationParameters().Path);
         var eventSink = new CapturingReplayEventSink();
         var context = new FieldDecodeContext
         {
@@ -28,13 +25,13 @@ public class ValorantShotTests
             ActorNetGuid = new NetworkGuid(100),
             ObjectNetGuid = new NetworkGuid(101),
         };
-        using var archive = CreateArchive(writer =>
+        using var archive = BitWriter.CreateArchive(writer =>
         {
-            WriteField(writer, 1, field => field.WriteUInt64(4));
-            WriteField(writer, 3, field => field.WriteBit(false));
-            WriteField(writer, 4, field => field.WriteBit(true));
-            WriteField(writer, 5, field => field.WriteIntPacked(17));
-            WriteField(writer, 6, field => WriteFloatValues(field,
+            writer.WriteField(1, field => field.WriteUInt64(4));
+            writer.WriteField(3, field => field.WriteBit(false));
+            writer.WriteField(4, field => field.WriteBit(true));
+            writer.WriteField(5, field => field.WriteIntPacked(17));
+            writer.WriteField(6, field => WriteFloatValues(field,
             [
                 (252u, 1f),
                 (231u, 11f),
@@ -42,21 +39,21 @@ public class ValorantShotTests
                 (253u, -894045900f),
                 (273u, 99f),
             ]));
-            WriteField(writer, 14, field => WriteObjectValues(field,
+            writer.WriteField(14, field => WriteObjectValues(field,
             [
                 (251u, 368u),
                 (250u, 92u),
                 (274u, 146u),
                 (275u, 500u),
             ]));
-            WriteField(writer, 26, field =>
+            writer.WriteField(26, field =>
             {
                 field.WriteDouble(1521.38);
                 field.WriteDouble(-10219.86);
                 field.WriteDouble(476.3);
             });
-            WriteField(writer, 28, field => field.WriteBits((int)EAresAlliance.AllianceAny, 3));
-            WriteField(writer, 29, field => field.WriteSingle(7.3303437f));
+            writer.WriteField(28, field => field.WriteBits((int)EAresAlliance.AllianceAny, 3));
+            writer.WriteField(29, field => field.WriteSingle(7.3303437f));
             writer.WriteIntPacked(0);
         });
 
@@ -151,33 +148,6 @@ public class ValorantShotTests
         });
     }
 
-    private static BoundExportGroup CreateBoundGroup(ReplayPlayContinuousEffectAtLocationParameters descriptor)
-    {
-        var fieldsByHandle = new FieldBinding[30];
-        foreach (var field in descriptor.Fields)
-        {
-            fieldsByHandle[field.Handle!.Value] = new FieldBinding
-            {
-                Enabled = true,
-                Categories = field.Categories,
-                Decoder = (IFieldDecoder)field.Decoder!,
-                Name = field.PropertyName,
-                ExportName = field.ExportName,
-                TargetProperty = field.TargetProperty,
-            };
-        }
-
-        return new BoundExportGroup
-        {
-            SourceDescriptor = descriptor,
-            Categories = descriptor.Categories,
-            Grammar = descriptor.Grammar,
-            Enabled = true,
-            CaptureDiagnosticFields = false,
-            FieldsByHandle = fieldsByHandle,
-        };
-    }
-
     private static void WriteFloatValues(BitWriter writer, IReadOnlyList<(uint TagIndex, float Value)> values)
     {
         writer.WriteIntPacked((uint)values.Count);
@@ -185,8 +155,8 @@ public class ValorantShotTests
         {
             var i1 = i;
             writer.WriteIntPacked((uint)i + 1);
-            WriteField(writer, 7, field => field.WriteIntPacked(values[i1].TagIndex));
-            WriteField(writer, 8, field => field.WriteSingle(values[i1].Value));
+            writer.WriteField(7, field => field.WriteIntPacked(values[i1].TagIndex));
+            writer.WriteField(8, field => field.WriteSingle(values[i1].Value));
             writer.WriteIntPacked(0);
         }
 
@@ -200,29 +170,12 @@ public class ValorantShotTests
         {
             writer.WriteIntPacked((uint)i + 1);
             var i1 = i;
-            WriteField(writer, 15, field => field.WriteIntPacked(values[i1].TagIndex));
-            WriteField(writer, 16, field => field.WriteIntPacked(values[i1].Value));
+            writer.WriteField(15, field => field.WriteIntPacked(values[i1].TagIndex));
+            writer.WriteField(16, field => field.WriteIntPacked(values[i1].Value));
             writer.WriteIntPacked(0);
         }
 
         writer.WriteIntPacked(0);
-    }
-
-    private static void WriteField(BitWriter writer, uint handle, Action<BitWriter> writePayload)
-    {
-        var payload = new BitWriter();
-        writePayload(payload);
-
-        writer.WriteIntPacked(handle + 1);
-        writer.WriteIntPacked((uint)payload.BitCount);
-        writer.WriteBits(payload.ToArray(), payload.BitCount);
-    }
-
-    private static BitArchiveReader CreateArchive(Action<BitWriter> write)
-    {
-        var writer = new BitWriter();
-        write(writer);
-        return new BitArchiveReader(writer.ToArray(), writer.BitCount);
     }
 
     private static NetGuidCache CreateTagCache()
@@ -265,91 +218,5 @@ public class ValorantShotTests
         public List<ReplayEvent> Events { get; } = [];
 
         public void Emit(ReplayEvent replayEvent) => Events.Add(replayEvent);
-    }
-
-    private sealed class BitWriter
-    {
-        private readonly List<bool> _bits = [];
-
-        public int BitCount => _bits.Count;
-
-        public void WriteBit(bool value) => _bits.Add(value);
-
-        public void WriteBits(int value, int bitCount)
-        {
-            for (var i = 0; i < bitCount; i++)
-            {
-                _bits.Add((value & (1 << i)) != 0);
-            }
-        }
-
-        public void WriteBits(byte[] bytes, int bitCount)
-        {
-            for (var i = 0; i < bitCount; i++)
-            {
-                _bits.Add((bytes[i >> 3] & (1 << (i & 7))) != 0);
-            }
-        }
-
-        public void WriteByte(byte value)
-        {
-            for (var i = 0; i < 8; i++)
-            {
-                _bits.Add((value & (1 << i)) != 0);
-            }
-        }
-
-        public void WriteIntPacked(uint value)
-        {
-            do
-            {
-                var byteVal = (byte)((value & 0x7F) << 1);
-                value >>= 7;
-                if (value != 0)
-                {
-                    byteVal |= 1;
-                }
-
-                WriteByte(byteVal);
-            } while (value != 0);
-        }
-
-        public void WriteUInt64(ulong value)
-        {
-            foreach (var b in BitConverter.GetBytes(value))
-            {
-                WriteByte(b);
-            }
-        }
-
-        public void WriteSingle(float value)
-        {
-            foreach (var b in BitConverter.GetBytes(value))
-            {
-                WriteByte(b);
-            }
-        }
-
-        public void WriteDouble(double value)
-        {
-            foreach (var b in BitConverter.GetBytes(value))
-            {
-                WriteByte(b);
-            }
-        }
-
-        public byte[] ToArray()
-        {
-            var bytes = new byte[(_bits.Count + 7) / 8];
-            for (var i = 0; i < _bits.Count; i++)
-            {
-                if (_bits[i])
-                {
-                    bytes[i >> 3] |= (byte)(1 << (i & 7));
-                }
-            }
-
-            return bytes;
-        }
     }
 }

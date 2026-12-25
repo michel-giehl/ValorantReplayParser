@@ -1,5 +1,5 @@
 using Replay.Models.Descriptors;
-using Replay.Models.Replay;
+using Replay.Valorant.Descriptors;
 
 namespace Replay.Valorant.Combat;
 
@@ -12,16 +12,12 @@ public sealed class DamageableComponentClassNetCacheDescriptor
         AddFunctionHandle(
             0, "MulticastNotifyDamage_Base",
             "/Script/ShooterGame.DamageableComponent:MulticastNotifyDamage_Base",
-            new VersionedDefinition<MulticastNotifyDamageBaseParameters>(new(hasKillCreditPlayerState: false))
-                .From(DamageResponseLayout.KillCreditPlayerStateRelease, new())
-                .From(DamageResponseLayout.DamageIconRelease, new(hasKillCreditPlayerState: true, hasDamageIcon: true)),
+            ReleaseLayouts.DamageResponse.Select(layout => new MulticastNotifyDamageBaseParameters(layout)),
             ExportCategory.Gunplay);
         AddFunctionHandle(
             1, "MulticastNotifyDamage_Point",
             "/Script/ShooterGame.DamageableComponent:MulticastNotifyDamage_Point",
-            new VersionedDefinition<MulticastNotifyDamagePointParameters>(new(hasKillCreditPlayerState: false))
-                .From(DamageResponseLayout.KillCreditPlayerStateRelease, new())
-                .From(DamageResponseLayout.DamageIconRelease, new(hasKillCreditPlayerState: true, hasDamageIcon: true)),
+            ReleaseLayouts.DamageResponse.Select(layout => new MulticastNotifyDamagePointParameters(layout)),
             ExportCategory.Gunplay);
         AddFunctionHandle<MulticastNotifyHealParameters>(
             6, "MulticastNotifyHeal", "/Script/ShooterGame.DamageableComponent:MulticastNotifyHeal", ExportCategory.Gunplay);

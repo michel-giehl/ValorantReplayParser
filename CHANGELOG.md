@@ -7,10 +7,31 @@
 - The default Oodle adapter rejects incomplete blocks before calling OozSharp and
   handles stored and fill blocks with bounded managed writes. Compressed data
   following a stored or fill block must start with a dictionary reset.
+- Wall events keep their player and subject when a player possesses a drone in the same update that names their agent.
+- `EliminatedTeams` references in round results resolve their `Path`; it was always null.
 
 ### Added
 
 - Payload transform for `++Ares-Core+release-china-13.11`, recovered from a China 13.11 replay by known plaintext.
+- JSON export schema version 10 adds `valorant_crosshair_updated`, `valorant_round_phase_changed`,
+  `valorant_actor_owner_observed` and the shot field `effect_container`. The manifest lists event counts by name.
+- `ActorOwnerReferences.WithFallback` fills the references an update leaves out from an earlier one.
+- `IAbilityActorPayload` and `IAbilityProjectilePayload` describe flash and nearsight actors and projectiles alike.
+
+### Breaking changes
+
+- `IFlashSourcePayload` and `INearsightSourcePayload` are replaced by `IAbilityActorPayload`; `IFlashProjectilePayload`
+  and `INearsightProjectilePayload` by `IAbilityProjectilePayload`. The base classes `FlashProjectileDescriptor<T>` and
+  `NearsightProjectileDescriptor<T>` are gone.
+- `ReplayBunchStatistics` loses eight counters that nothing ever incremented: `DynamicOpenPayloadBunchCount`,
+  `DynamicOpenPayloadBitsSkipped`, `MalformedPayloadCount`, `MalformedPayloadExceptionCount`,
+  `MalformedMustBeMappedGuidCount`, `MalformedActorOpenCount`, `MalformedContentBlockCount` and `TrailingPayloadCount`.
+  Malformed bunch payloads throw, as before.
+- The `ValorantSeededTransformNN_NN` classes are internal. Resolve transforms through `PayloadTransformRegistry`.
+- `DamageResponseLayout` is internal, and the damage and temporary-death parameter classes no longer have public
+  constructors taking layout flags. `DamageLifeChangeEvent(uint)` is gone. The default catalog selects the layout.
+- Removed without replacement because nothing used them: `IWallOwnedActor`, `IRemoteCharacterMovementSink`,
+  `AresTeamEconomyUpdate` and `ValorantCapturedPayload`.
 
 ## 0.1.0-alpha.3
 

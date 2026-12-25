@@ -1,7 +1,5 @@
-using Replay.Encoding.Archives;
 using Replay.Models.Descriptors;
 using Replay.Models.Errors;
-using Replay.Unreal.Parsing;
 using Replay.Valorant.Descriptors;
 using Replay.Valorant.Descriptors.Agents;
 
@@ -57,19 +55,7 @@ public sealed class ZoneOwnershipDescriptorTests
     private static AbilityActorDescriptor Descriptor(string path) =>
         (AbilityActorDescriptor)ValorantDescriptors.CreateCatalog().ExportGroupDescriptors.Single(d => d.Path == path);
 
-    private static AbilityActorDescriptor Parse(string path, string raw, int bits)
-    {
-        var descriptor = Descriptor(path);
-        var fields = new FieldBinding[14];
-        foreach (var field in descriptor.Fields)
-            fields[field.ExportName == "Owner" ? 11 : 13] = new() { Enabled = true, Decoder = (IFieldDecoder)field.Decoder!,
-                Name = field.PropertyName, TargetProperty = field.TargetProperty, Categories = ExportCategory.Ability };
-        var group = new BoundExportGroup { SourceDescriptor = descriptor, FieldsByHandle = fields,
-            Grammar = FieldStreamGrammar.RepLayoutProperties, Enabled = true };
-        var context = new FieldDecodeContext();
-        using var archive = new BitArchiveReader(Convert.FromBase64String(raw), bits);
-        var result = new FieldPayloadParser().ParseRepLayoutProperties(archive, group, ref context);
-        Assert.That(archive.AtEnd, Is.True);
-        return (AbilityActorDescriptor)result.Payload!;
-    }
+    private static AbilityActorDescriptor Parse(string path, string raw, int bits) =>
+        (AbilityActorDescriptor)CatalogDecoding.Parse(
+            CatalogDecoding.Bind(path, exports: [(11, "Owner"), (13, "Instigator")]), Convert.FromBase64String(raw), bits);
 }

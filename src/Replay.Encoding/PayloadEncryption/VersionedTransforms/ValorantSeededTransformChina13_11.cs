@@ -1,78 +1,14 @@
-using Replay.Encoding.Archives;
 using static Replay.Encoding.PayloadEncryption.ValorantSeededTransformHelpers;
 
 namespace Replay.Encoding.PayloadEncryption.VersionedTransforms;
 
 // Recovered from China 13.11 replay payloads by known plaintext, without the China executable.
-internal sealed class ValorantSeededTransformChina13_11 : IPayloadTransform
+internal readonly struct ValorantSeededTransformChina13_11 : IValorantSeededTransform
 {
-    private const uint SeedAddend = 0x801d636cu;
-    private const int InitASeedOffset = 0x6c;
-    private const byte TailXor = 0x6c;
+    public static string ReplayVersion => "++Ares-Core+release-china-13.11";
+    public static uint SeedAddend => 0x801d636cu;
 
-    public IReadOnlyCollection<string> SupportedReplayVersions { get; } =
-        ["++Ares-Core+release-china-13.11"];
-
-    public int GetOutputByteCount(int bitCount) => ValorantSeededTransformHelpers.GetOutputByteCount(bitCount);
-
-    public void Apply(FBitArchive input, uint seed, Span<byte> output)
-    {
-        var bitCount = CopyInputToOutput(input, output);
-        Transform(output[..GetOutputByteCount(bitCount)], bitCount, seed);
-    }
-
-    public void Apply(FBitArchive input, int bitCount, uint seed, Span<byte> output)
-    {
-        CopyInputToOutput(input, bitCount, output);
-        Transform(output[..GetOutputByteCount(bitCount)], bitCount, seed);
-    }
-
-    private static void Transform(Span<byte> output, int bitCount, uint seed)
-    {
-        if (bitCount == 0)
-        {
-            return;
-        }
-
-        var state = seed;
-        var streamByte = (byte)seed;
-        var prngA = InitialPrngA(seed, SeedAddend, InitASeedOffset);
-        var prngB = InitialPrngB(seed);
-        var byteOffset = 0;
-        var bitsRemaining = bitCount;
-
-        while (bitsRemaining > 63)
-        {
-            WriteUInt64(output, byteOffset, TransformUInt64(ReadUInt64(output, byteOffset), state));
-            AdvanceTransformState(ref state, ref prngA, ref prngB, out streamByte);
-            byteOffset += 8;
-            bitsRemaining -= 64;
-        }
-
-        while (bitsRemaining > 31)
-        {
-            WriteUInt32(output, byteOffset, TransformUInt32(ReadUInt32(output, byteOffset), state));
-            AdvanceTransformState(ref state, ref prngA, ref prngB, out streamByte);
-            byteOffset += 4;
-            bitsRemaining -= 32;
-        }
-
-        while (bitsRemaining > 7)
-        {
-            output[byteOffset] = TransformByte(output[byteOffset], state);
-            AdvanceTransformState(ref state, ref prngA, ref prngB, out streamByte);
-            byteOffset++;
-            bitsRemaining -= 8;
-        }
-
-        if (bitsRemaining != 0)
-        {
-            var mask = (byte)(0xff >> (7 - ((bitCount - 1) & 7)));
-            output[byteOffset] ^= (byte)(mask & (streamByte ^ TailXor));
-        }
-    }
-
-    private static ulong TransformUInt64(ulong value, uint state)
+    public static ulong TransformUInt64(ulong value, uint state)
     {
         unchecked
         {
@@ -87,7 +23,7 @@ internal sealed class ValorantSeededTransformChina13_11 : IPayloadTransform
         }
     }
 
-    private static uint TransformUInt32(uint value, uint state)
+    public static uint TransformUInt32(uint value, uint state)
     {
         unchecked
         {
@@ -102,7 +38,7 @@ internal sealed class ValorantSeededTransformChina13_11 : IPayloadTransform
         }
     }
 
-    private static byte TransformByte(byte value, uint state)
+    public static byte TransformByte(byte value, uint state)
     {
         unchecked
         {

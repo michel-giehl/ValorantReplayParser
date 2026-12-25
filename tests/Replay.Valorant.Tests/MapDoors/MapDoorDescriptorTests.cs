@@ -8,6 +8,8 @@ namespace Replay.Valorant.Tests.MapDoors;
 
 public sealed class MapDoorDescriptorTests
 {
+    private static readonly DescriptorCatalog OptInCatalog = CreateOptInCatalog();
+
     [TestCase(MapDoorDescriptor.LotusWall, "Hidden", "bHidden", 1u)]
     [TestCase(MapDoorDescriptor.LotusWall, "IsAlive", "IsAlive", 15u)]
     [TestCase(MapDoorDescriptor.Destructible, "Hidden", "bHidden", 1u)]
@@ -93,8 +95,7 @@ public sealed class MapDoorDescriptorTests
     [Test]
     public void CatalogKeepsExactSwitchNamesHandlesResetMarkersAndInheritedDeath()
     {
-        var catalog = new DescriptorCatalog();
-        MapDoorDescriptors.AddTo(catalog);
+        var catalog = CreateOptInCatalog();
         Assert.That(catalog.ExportGroupDescriptors.OfType<MapDoorDescriptor>().Count(), Is.EqualTo(9));
         Assert.That(catalog.ClassNetCacheDescriptors.Count, Is.EqualTo(7));
         Assert.That(new MapDoorDescriptor(MapDoorDescriptor.TimedDoor).Fields.Select(f => f.Handle), Is.EquivalentTo(new[] { 17u, 18u }));
@@ -143,50 +144,25 @@ public sealed class MapDoorDescriptorTests
         Assert.That(state.Fields.Single(f => f.PropertyName == "NewState").ExportName, Is.EqualTo("New State"));
     }
 
-    private static DecodedFieldValue Decode(ExportGroupDescriptor descriptor, string field, byte[] data, int bits)
+    private static DescriptorCatalog CreateOptInCatalog()
     {
-        using var archive = new BitArchiveReader(data, bits);
-        var context = new FieldDecodeContext();
-        var result = ((IFieldDecoder)descriptor.Fields.Single(f => f.PropertyName == field).Decoder!).Decode(ref context, archive);
-        Assert.That(archive.AtEnd, Is.True);
-        return result;
+        var catalog = new DescriptorCatalog();
+        MapDoorDescriptors.AddTo(catalog);
+        return catalog;
     }
-    private static ExportGroupDescriptor Parse(ExportGroupDescriptor descriptor, (byte[] Data, int Bits) stream)
-    {
-        var fields = new FieldBinding[descriptor.Fields.Max(f => (int)f.Handle!.Value) + 1];
-        foreach (var field in descriptor.Fields)
-            fields[field.Handle!.Value] = new() { Enabled = true, Decoder = (IFieldDecoder)field.Decoder!,
-                Name = field.PropertyName, TargetProperty = field.TargetProperty, Categories = ExportCategory.GameState };
-        var bound = new BoundExportGroup { SourceDescriptor = descriptor, FieldsByHandle = fields,
-            Grammar = descriptor.Grammar, Enabled = true };
-        using var archive = new BitArchiveReader(stream.Data, stream.Bits);
-        var context = new FieldDecodeContext();
-        var result = new FieldPayloadParser().ParseRepLayoutProperties(archive, bound, ref context);
-        Assert.That(archive.AtEnd, Is.True);
-        return (ExportGroupDescriptor)result.Payload!;
-    }
+
+    private static DecodedFieldValue Decode(ExportGroupDescriptor descriptor, string field, byte[] data, int bits) =>
+        CatalogDecoding.DecodeField(descriptor.Path, field, data, bits, catalog: OptInCatalog);
+
+    private static ExportGroupDescriptor Parse(ExportGroupDescriptor descriptor, (byte[] Data, int Bits) stream) =>
+        CatalogDecoding.Parse(CatalogDecoding.Bind(descriptor.Path, catalog: OptInCatalog), stream.Data, stream.Bits);
+
     private static (byte[] Data, int Bits) Stream((uint Handle, int Bits, byte[] Data)[] fields)
     {
-        var bits = new List<bool> { false };
-        foreach (var field in fields)
+        var stream = BitWriter.CreatePropertyStream(writer =>
         {
-            Packed(field.Handle + 1);
-            Packed((uint)field.Bits);
-            for (var i = 0; i < field.Bits; i++) bits.Add((field.Data[i / 8] & (1 << (i % 8))) != 0);
-        }
-        Packed(0);
-        var data = new byte[(bits.Count + 7) / 8];
-        for (var i = 0; i < bits.Count; i++) if (bits[i]) data[i / 8] |= (byte)(1 << (i % 8));
-        return (data, bits.Count);
-        void Packed(uint value)
-        {
-            do
-            {
-                var encoded = (byte)((value & 0x7f) << 1);
-                value >>= 7;
-                if (value > 0) encoded |= 1;
-                for (var bit = 0; bit < 8; bit++) bits.Add((encoded & (1 << bit)) != 0);
-            } while (value > 0);
-        }
+            foreach (var field in fields) writer.WriteField(field.Handle, value => value.WriteBits(field.Data, field.Bits));
+        });
+        return (stream.ToArray(), stream.BitCount);
     }
 }

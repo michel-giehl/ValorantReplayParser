@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using Replay.Encoding.Archives;
 using Replay.Models.Errors;
 using Replay.Models.Net;
@@ -110,192 +109,104 @@ public class PlaybackPacketReaderTests
 
     private static byte[] BuildFrame(byte[][] packets, byte[] exportData, byte[] externalData)
     {
-        var bytes = new List<byte>();
-        AddInt32(bytes, 7);
-        AddSingle(bytes, 12.5f);
-        bytes.AddRange(exportData.Length == 0 ? BuildEmptyExportData() : exportData);
-        AddIntPacked(bytes, 0);
-        AddUInt64(bytes, 0);
-        bytes.AddRange(externalData.Length == 0 ? [0] : externalData);
+        var bytes = new BitWriter();
+        bytes.WriteInt32(7);
+        bytes.WriteSingle(12.5f);
+        bytes.WriteBytes(exportData.Length == 0 ? BuildEmptyExportData() : exportData);
+        bytes.WriteIntPacked(0);
+        bytes.WriteUInt64(0);
+        bytes.WriteBytes(externalData.Length == 0 ? [0] : externalData);
 
         var seenLevelIndex = 3u;
         foreach (var packet in packets)
         {
-            AddIntPacked(bytes, seenLevelIndex);
-            AddInt32(bytes, packet.Length);
-            bytes.AddRange(packet);
+            bytes.WriteIntPacked(seenLevelIndex);
+            bytes.WriteInt32(packet.Length);
+            bytes.WriteBytes(packet);
             seenLevelIndex += 2;
         }
 
-        AddIntPacked(bytes, seenLevelIndex);
-        AddInt32(bytes, 0);
+        bytes.WriteIntPacked(seenLevelIndex);
+        bytes.WriteInt32(0);
         return bytes.ToArray();
     }
 
     private static byte[] BuildFrameWithPacketSize(int packetSize)
     {
-        var bytes = new List<byte>();
-        AddInt32(bytes, 7);
-        AddSingle(bytes, 12.5f);
-        bytes.AddRange(BuildEmptyExportData());
-        AddIntPacked(bytes, 0);
-        AddUInt64(bytes, 0);
-        AddIntPacked(bytes, 0);
-        AddIntPacked(bytes, 3);
-        AddInt32(bytes, packetSize);
+        var bytes = new BitWriter();
+        bytes.WriteInt32(7);
+        bytes.WriteSingle(12.5f);
+        bytes.WriteBytes(BuildEmptyExportData());
+        bytes.WriteIntPacked(0);
+        bytes.WriteUInt64(0);
+        bytes.WriteIntPacked(0);
+        bytes.WriteIntPacked(3);
+        bytes.WriteInt32(packetSize);
         return bytes.ToArray();
     }
 
     private static byte[] BuildEmptyExportData()
     {
-        var bytes = new List<byte>();
-        AddIntPacked(bytes, 0);
-        AddIntPacked(bytes, 0);
+        var bytes = new BitWriter();
+        bytes.WriteIntPacked(0);
+        bytes.WriteIntPacked(0);
         return bytes.ToArray();
     }
 
     private static byte[] BuildExportData()
     {
-        var bytes = new List<byte>();
-        AddIntPacked(bytes, 1);
-        AddIntPacked(bytes, 11);
-        AddIntPacked(bytes, 1);
-        AddFString(bytes, "/Game/Test.Test_C");
-        AddIntPacked(bytes, 3);
-        bytes.Add(1);
-        AddIntPacked(bytes, 2);
-        AddUInt32(bytes, 0xAABBCCDD);
-        bytes.Add(0);
-        AddFString(bytes, "FieldName");
-        AddInt32(bytes, 0);
-        AddIntPacked(bytes, 1);
+        var bytes = new BitWriter();
+        bytes.WriteIntPacked(1);
+        bytes.WriteIntPacked(11);
+        bytes.WriteIntPacked(1);
+        bytes.WriteFString("/Game/Test.Test_C");
+        bytes.WriteIntPacked(3);
+        bytes.WriteByte(1);
+        bytes.WriteIntPacked(2);
+        bytes.WriteUInt32(0xAABBCCDD);
+        bytes.WriteByte(0);
+        bytes.WriteFString("FieldName");
+        bytes.WriteInt32(0);
+        bytes.WriteIntPacked(1);
         var netGuidPayload = BuildNetGuidPayload();
-        AddInt32(bytes, netGuidPayload.Length);
-        bytes.AddRange(netGuidPayload);
+        bytes.WriteInt32(netGuidPayload.Length);
+        bytes.WriteBytes(netGuidPayload);
         return bytes.ToArray();
     }
 
     private static byte[] BuildNetGuidPayload()
     {
-        var bytes = new List<byte>();
-        AddIntPacked(bytes, 17);
-        bytes.Add((byte)ExportFlags.HasPath);
-        AddIntPacked(bytes, 0);
-        AddFString(bytes, "/Game/Test.Test_C");
+        var bytes = new BitWriter();
+        bytes.WriteIntPacked(17);
+        bytes.WriteByte((byte)ExportFlags.HasPath);
+        bytes.WriteIntPacked(0);
+        bytes.WriteFString("/Game/Test.Test_C");
         return bytes.ToArray();
     }
 
     private static byte[] BuildExternalData()
     {
-        var bytes = new List<byte>();
-        AddIntPacked(bytes, 9);
-        AddIntPacked(bytes, 42);
-        bytes.AddRange([0xAB, 0xCD]);
-        AddIntPacked(bytes, 0);
+        var bytes = new BitWriter();
+        bytes.WriteIntPacked(9);
+        bytes.WriteIntPacked(42);
+        bytes.WriteBytes([0xAB, 0xCD]);
+        bytes.WriteIntPacked(0);
         return bytes.ToArray();
     }
 
     private static byte[] BuildRawPacket(uint channelIndex = 0)
     {
-        var bits = new List<bool>();
-        AddBit(bits, false); // bControl
-        AddBit(bits, false); // bIsReplicationPaused
-        AddBit(bits, false); // bReliable
-        AddIntPackedBits(bits, channelIndex);
-        AddBit(bits, false); // bHasPackageMapExports
-        AddBit(bits, false); // bHasMustBeMappedGUIDs
-        AddBit(bits, false); // bPartial
-        AddBit(bits, false); // Valorant specific bit
-        AddSerializedIntBits(bits, 0, Constants.MaxPacketSizeInBits);
+        var bits = new BitWriter();
+        bits.WriteBit(false); // bControl
+        bits.WriteBit(false); // bIsReplicationPaused
+        bits.WriteBit(false); // bReliable
+        bits.WriteIntPacked(channelIndex);
+        bits.WriteBit(false); // bHasPackageMapExports
+        bits.WriteBit(false); // bHasMustBeMappedGUIDs
+        bits.WriteBit(false); // bPartial
+        bits.WriteBit(false); // Valorant specific bit
+        bits.WriteSerializedInt(0, Constants.MaxPacketSizeInBits);
 
-        var packet = new byte[(bits.Count + 1 + 7) / 8];
-        for (var i = 0; i < bits.Count; i++)
-        {
-            if (bits[i])
-            {
-                packet[i >> 3] |= (byte)(1 << (i & 7));
-            }
-        }
-
-        packet[bits.Count >> 3] |= (byte)(1 << (bits.Count & 7));
-        return packet;
-    }
-
-    private static void AddBit(List<bool> bits, bool value) => bits.Add(value);
-
-    private static void AddIntPackedBits(List<bool> bits, uint value)
-    {
-        do
-        {
-            var nextByte = (byte)((value & 0x7F) << 1);
-            value >>= 7;
-            if (value != 0)
-            {
-                nextByte |= 1;
-            }
-
-            for (var i = 0; i < 8; i++)
-            {
-                bits.Add((nextByte & (1 << i)) != 0);
-            }
-        } while (value != 0);
-    }
-
-    private static void AddSerializedIntBits(List<bool> bits, uint value, int maxValue)
-    {
-        for (uint mask = 1; value + mask < maxValue; mask <<= 1)
-        {
-            bits.Add((value & mask) != 0);
-        }
-    }
-
-    private static void AddFString(List<byte> bytes, string value)
-    {
-        var encoded = System.Text.Encoding.UTF8.GetBytes(value + '\0');
-        AddInt32(bytes, encoded.Length);
-        bytes.AddRange(encoded);
-    }
-
-    private static void AddSingle(List<byte> bytes, float value)
-    {
-        Span<byte> buffer = stackalloc byte[4];
-        BinaryPrimitives.WriteSingleLittleEndian(buffer, value);
-        bytes.AddRange(buffer.ToArray());
-    }
-
-    private static void AddUInt32(List<byte> bytes, uint value)
-    {
-        Span<byte> buffer = stackalloc byte[4];
-        BinaryPrimitives.WriteUInt32LittleEndian(buffer, value);
-        bytes.AddRange(buffer.ToArray());
-    }
-
-    private static void AddInt32(List<byte> bytes, int value)
-    {
-        Span<byte> buffer = stackalloc byte[4];
-        BinaryPrimitives.WriteInt32LittleEndian(buffer, value);
-        bytes.AddRange(buffer.ToArray());
-    }
-
-    private static void AddUInt64(List<byte> bytes, ulong value)
-    {
-        Span<byte> buffer = stackalloc byte[8];
-        BinaryPrimitives.WriteUInt64LittleEndian(buffer, value);
-        bytes.AddRange(buffer.ToArray());
-    }
-
-    private static void AddIntPacked(List<byte> bytes, uint value)
-    {
-        do
-        {
-            var nextByte = (byte)((value & 0x7F) << 1);
-            value >>= 7;
-            if (value != 0)
-            {
-                nextByte |= 1;
-            }
-
-            bytes.Add(nextByte);
-        } while (value != 0);
+        return bits.ToPacket();
     }
 }

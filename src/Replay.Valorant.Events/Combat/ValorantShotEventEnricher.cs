@@ -1,6 +1,5 @@
 using Replay.Encoding.Net;
 using Replay.Models.Events;
-using Replay.Models.Net;
 using Replay.Valorant.Descriptors.Effects.Replay;
 using Replay.Valorant.GameState;
 
@@ -8,17 +7,17 @@ namespace Replay.Valorant.Events.Combat;
 
 internal sealed class ValorantShotEventEnricher : IReplayEventSink
 {
-    private const int MaxOuterDepth = 16;
-
     private readonly IReplayEventSink _inner;
+    private readonly PlayerIdentityTracker _players;
     private readonly NetGuidCache _netGuidCache;
-    private readonly Dictionary<uint, uint> _characterByPlayerState = [];
     private readonly Dictionary<uint, uint> _selectedEquippableByCharacter = [];
     private readonly Dictionary<uint, ValorantEquippable> _equippableByActor = [];
 
-    public ValorantShotEventEnricher(IReplayEventSink inner, NetGuidCache netGuidCache)
+    public ValorantShotEventEnricher(
+        IReplayEventSink inner, PlayerIdentityTracker players, NetGuidCache netGuidCache)
     {
         _inner = inner;
+        _players = players;
         _netGuidCache = netGuidCache;
     }
 
@@ -29,8 +28,8 @@ internal sealed class ValorantShotEventEnricher : IReplayEventSink
             case ActorSpawned spawned:
                 TrackActor(spawned);
                 break;
-            case ExportGroupReceived exportGroup:
-                TrackExportGroup(exportGroup);
+            case ExportGroupReceived { Payload: AresInventoryDescriptor inventory } exportGroup:
+                TrackInventory(exportGroup.ActorNetGuid, inventory);
                 break;
             case RpcReceived rpc:
                 TrackWeaponRpc(rpc);
@@ -65,33 +64,6 @@ internal sealed class ValorantShotEventEnricher : IReplayEventSink
                 out var equippable))
         {
             _equippableByActor[spawned.ActorNetGuid] = equippable;
-        }
-    }
-
-    private void TrackExportGroup(ExportGroupReceived exportGroup)
-    {
-        switch (exportGroup.Payload)
-        {
-            case BombPlayerStateDescriptor playerState:
-                TrackPlayerState(exportGroup.ActorNetGuid, playerState);
-                break;
-            case AresInventoryDescriptor inventory:
-                TrackInventory(exportGroup.ActorNetGuid, inventory);
-                break;
-        }
-    }
-
-    private void TrackPlayerState(uint playerStateNetGuid, BombPlayerStateDescriptor playerState)
-    {
-        if (playerState.HasDecoded(nameof(BombPlayerStateDescriptor.PossessedCharacter)))
-        {
-            SetCharacter(playerStateNetGuid, playerState.PossessedCharacter.NetGuid);
-            return;
-        }
-
-        if (playerState.HasDecoded(nameof(BombPlayerStateDescriptor.SpawnedCharacter)))
-        {
-            SetCharacter(playerStateNetGuid, playerState.SpawnedCharacter.NetGuid);
         }
     }
 
@@ -141,7 +113,7 @@ internal sealed class ValorantShotEventEnricher : IReplayEventSink
         }
 
         if (shot.FiringPlayerState?.NetGuid is not { } playerStateNetGuid ||
-            !_characterByPlayerState.TryGetValue(playerStateNetGuid, out var characterNetGuid) ||
+            _players.GetControlledCharacter(playerStateNetGuid) is not { } characterNetGuid ||
             !_selectedEquippableByCharacter.TryGetValue(characterNetGuid, out var equippableNetGuid))
         {
             return null;
@@ -173,33 +145,16 @@ internal sealed class ValorantShotEventEnricher : IReplayEventSink
             return null;
         }
 
-        var current = new NetworkGuid(value);
-        for (var depth = 0; depth < MaxOuterDepth && current.IsValid; depth++)
+        foreach (var netGuid in _netGuidCache.SelfAndOuters(value))
         {
-            if (_equippableByActor.TryGetValue(current.Value, out var equippable))
+            if (_equippableByActor.TryGetValue(netGuid, out var equippable))
             {
                 return equippable;
-            }
-
-            if (!_netGuidCache.TryGetOuterNetGuid(current.Value, out current))
-            {
-                break;
             }
         }
 
         var resolved = ValorantEquippableResolver.Resolve(value, _netGuidCache);
         return resolved.Category is not ValorantEquippableCategory.Unknown ? resolved : null;
-    }
-
-    private void SetCharacter(uint playerStateNetGuid, uint characterNetGuid)
-    {
-        if (characterNetGuid == 0)
-        {
-            _characterByPlayerState.Remove(playerStateNetGuid);
-            return;
-        }
-
-        _characterByPlayerState[playerStateNetGuid] = characterNetGuid;
     }
 
     private void SetSelectedEquippable(uint characterNetGuid, uint equippableNetGuid)
@@ -216,7 +171,6 @@ internal sealed class ValorantShotEventEnricher : IReplayEventSink
 
 internal static class ValorantShotFireModeResolver
 {
-    private const int MaxOuterDepth = 16;
     private static readonly string[] AlternateMarkers =
     [
         "altfire",
@@ -244,20 +198,12 @@ internal static class ValorantShotFireModeResolver
         }
 
         var paths = new List<string>();
-        var current = firingState;
-        for (var depth = 0; depth < MaxOuterDepth && current != 0; depth++)
+        foreach (var netGuid in netGuidCache.SelfAndOuters(firingState))
         {
-            if (netGuidCache.TryGetPath(current, out var path) && !string.IsNullOrWhiteSpace(path))
+            if (netGuidCache.TryGetPath(netGuid, out var path) && !string.IsNullOrWhiteSpace(path))
             {
                 paths.Add(path);
             }
-
-            if (!netGuidCache.TryGetOuterNetGuid(current, out var outer))
-            {
-                break;
-            }
-
-            current = outer.Value;
         }
 
         if (paths.Count == 0)

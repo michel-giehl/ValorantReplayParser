@@ -41,7 +41,6 @@ public class WallLifecycleIntegrationTests
             Assert.That(sink.Events.OfType<ValorantWallActivated>(), Is.Empty);
             Assert.That(destroyed, Has.Length.EqualTo(8));
             Assert.That(context.PacketStats.MalformedPacketCount, Is.Zero);
-            Assert.That(context.BunchPayloadStats.MalformedPayloadCount, Is.Zero);
             Assert.That(context.PacketStats.PartialErrorCount, Is.Zero);
         });
 

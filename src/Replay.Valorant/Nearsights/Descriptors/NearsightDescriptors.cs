@@ -1,6 +1,5 @@
 using Replay.Models.Descriptors;
 using Replay.Models.Net;
-using Replay.Models.Unreal;
 using Replay.Unreal.Parsing;
 using Replay.Valorant.Descriptors;
 using Replay.Valorant.Descriptors.Agents;
@@ -21,46 +20,26 @@ public static class NearsightPaths
         "/Game/Characters/Mage/S0/Ability_4/GameObject_Mage_4_SplashGrenade.GameObject_Mage_4_SplashGrenade_C";
 }
 
-public interface INearsightProjectilePayload
-{
-    FRepMovement? ReplicatedMovement { get; }
-    NetObjectReference? Owner { get; }
-    NetObjectReference? Instigator { get; }
-    bool HasDecoded(string propertyName);
-}
-
-public abstract class NearsightProjectileDescriptor<TDescriptor> : SparseAbilityProjectileDescriptor<TDescriptor>,
-    INearsightProjectilePayload
-    where TDescriptor : NearsightProjectileDescriptor<TDescriptor>
-{
-}
-
 public sealed class OmenNearsightProjectileDescriptor
-    : NearsightProjectileDescriptor<OmenNearsightProjectileDescriptor>
+    : SparseAbilityProjectileDescriptor<OmenNearsightProjectileDescriptor>
 {
     public override string Path => NearsightPaths.OmenProjectile;
 }
 
 public sealed class ReynaNearsightProjectileDescriptor
-    : NearsightProjectileDescriptor<ReynaNearsightProjectileDescriptor>
+    : SparseAbilityProjectileDescriptor<ReynaNearsightProjectileDescriptor>
 {
     public override string Path => NearsightPaths.ReynaProjectile;
 }
 
 public sealed class HarborNearsightProjectileDescriptor
-    : NearsightProjectileDescriptor<HarborNearsightProjectileDescriptor>
+    : SparseAbilityProjectileDescriptor<HarborNearsightProjectileDescriptor>
 {
     public override string Path => NearsightPaths.HarborProjectile;
 }
 
-public interface INearsightSourcePayload
-{
-    NetObjectReference? Owner { get; }
-    NetObjectReference? Instigator { get; }
-}
-
 public abstract class NearsightSourceDescriptor<TDescriptor> : ExportGroupDescriptor<TDescriptor>,
-    INearsightSourcePayload
+    IAbilityActorPayload
     where TDescriptor : NearsightSourceDescriptor<TDescriptor>
 {
     public override ExportCategory Categories => ExportCategory.Ability | ExportCategory.Effects;

@@ -1,5 +1,3 @@
-using Replay.Encoding.Archives;
-using Replay.Models.Descriptors;
 using Replay.Models.Net;
 using Replay.Unreal.Parsing;
 using Replay.Valorant.Crosshair;
@@ -294,19 +292,19 @@ public class CrosshairSettingsTests
     public void Payload_DecodesIntoASparseUpdateAndMergesOntoTheClassDefaults()
     {
         var group = BindGroup(ExportTable(RealBlockStart, anchors: true));
-        var writer = new PayloadWriter();
+        var writer = new BitWriter();
         // Green: the class default is white, so only B and R are sent.
-        writer.Byte(RealBlockStart + 0, 0);
-        writer.Byte(RealBlockStart + 2, 0);
-        writer.Float(RealBlockStart + 10, 1f);
-        writer.Bool(RealBlockStart + 18, true);
-        writer.Float(RealBlockStart + 23, 3f);
-        writer.Float(RealBlockStart + 26, 0f);
-        writer.Bool(RealBlockStart + 28, true);
-        writer.Float(RealBlockStart + 31, 0.75f);
-        writer.Byte(RealBlockStart + 142, 0);
-        writer.Bool(RealBlockStart + 156, true);
-        writer.String(RealBlockStart + 158, "main dot");
+        writer.WriteField(RealBlockStart + 0, field => field.WriteByte(0));
+        writer.WriteField(RealBlockStart + 2, field => field.WriteByte(0));
+        writer.WriteField(RealBlockStart + 10, field => field.WriteSingle(1f));
+        writer.WriteField(RealBlockStart + 18, field => field.WriteBit(true));
+        writer.WriteField(RealBlockStart + 23, field => field.WriteSingle(3f));
+        writer.WriteField(RealBlockStart + 26, field => field.WriteSingle(0f));
+        writer.WriteField(RealBlockStart + 28, field => field.WriteBit(true));
+        writer.WriteField(RealBlockStart + 31, field => field.WriteSingle(0.75f));
+        writer.WriteField(RealBlockStart + 142, field => field.WriteByte(0));
+        writer.WriteField(RealBlockStart + 156, field => field.WriteBit(true));
+        writer.WriteField(RealBlockStart + 158, field => field.WriteFString("main dot"));
 
         var payload = Parse(group, writer);
         var update = payload.CrosshairSettings!;
@@ -336,14 +334,14 @@ public class CrosshairSettingsTests
     public void Payload_LegacyReplayWritesLineOffsetAndTheSniperDotIntoTheirOwnMembers()
     {
         var group = BindGroup(ExportTable(RealBlockStart, anchors: true, variant: CrosshairWireLayout.Legacy));
-        var writer = new PayloadWriter();
-        writer.Float(RealBlockStart + 27, 1f);
-        writer.Float(RealBlockStart + 39, 3f);
-        writer.Float(RealBlockStart + 74, 3f);
-        writer.Bool(RealBlockStart + 26, true);
-        writer.Float(RealBlockStart + 150, 0.31f);
-        writer.Float(RealBlockStart + 151, 1f);
-        writer.Bool(RealBlockStart + 152, true);
+        var writer = new BitWriter();
+        writer.WriteField(RealBlockStart + 27, field => field.WriteSingle(1f));
+        writer.WriteField(RealBlockStart + 39, field => field.WriteSingle(3f));
+        writer.WriteField(RealBlockStart + 74, field => field.WriteSingle(3f));
+        writer.WriteField(RealBlockStart + 26, field => field.WriteBit(true));
+        writer.WriteField(RealBlockStart + 150, field => field.WriteSingle(0.31f));
+        writer.WriteField(RealBlockStart + 151, field => field.WriteSingle(1f));
+        writer.WriteField(RealBlockStart + 152, field => field.WriteBit(true));
 
         var update = Parse(group, writer).CrosshairSettings!;
         var settings = new CrosshairSettings();
@@ -371,8 +369,8 @@ public class CrosshairSettingsTests
         var table = ExportTable(RealBlockStart, anchors: true);
         table.NetFieldExports[RealBlockStart + 40] = Export(RealBlockStart + 40, "AnotherOne");
         var group = BindGroup(table);
-        var writer = new PayloadWriter();
-        writer.Float(RealBlockStart + 23, 3f);
+        var writer = new BitWriter();
+        writer.WriteField(RealBlockStart + 23, field => field.WriteSingle(3f));
 
         var update = Parse(group, writer).CrosshairSettings!;
 
@@ -388,11 +386,11 @@ public class CrosshairSettingsTests
     public void Payload_LaterUpdatesOverrideEarlierOnesInOrder()
     {
         var group = BindGroup(ExportTable(RealBlockStart, anchors: true));
-        var first = new PayloadWriter();
-        first.Float(RealBlockStart + 23, 2f);
-        first.Bool(RealBlockStart + 18, true);
-        var second = new PayloadWriter();
-        second.Float(RealBlockStart + 23, 5f);
+        var first = new BitWriter();
+        first.WriteField(RealBlockStart + 23, field => field.WriteSingle(2f));
+        first.WriteField(RealBlockStart + 18, field => field.WriteBit(true));
+        var second = new BitWriter();
+        second.WriteField(RealBlockStart + 23, field => field.WriteSingle(5f));
 
         var settings = new CrosshairSettings();
         Parse(group, first).CrosshairSettings!.ApplyTo(settings);
@@ -409,7 +407,7 @@ public class CrosshairSettingsTests
     public void Payload_WithoutCrosshairLeavesLeavesTheUpdateNull()
     {
         var group = BindGroup(ExportTable(RealBlockStart, anchors: true));
-        var writer = new PayloadWriter();
+        var writer = new BitWriter();
 
         var payload = Parse(group, writer);
 
@@ -420,9 +418,9 @@ public class CrosshairSettingsTests
         });
     }
 
-    private static BombPlayerStateDescriptor Parse(BoundExportGroup group, PayloadWriter writer)
+    private static BombPlayerStateDescriptor Parse(BoundExportGroup group, BitWriter fields)
     {
-        using var archive = writer.Build();
+        using var archive = BitWriter.CreatePropertyStream(stream => stream.Append(fields)).ToArchive();
         var context = new FieldDecodeContext { ExportGroupPath = Path };
         var result = new FieldPayloadParser().ParseContentPayload(archive, group, ref context);
         return (BombPlayerStateDescriptor)result.Payload!;
@@ -464,72 +462,4 @@ public class CrosshairSettingsTests
 
     private static NetFieldExport Export(int handle, string name) =>
         new() { Handle = (uint)handle, Name = name, CompatibleChecksum = 0 };
-
-    /// <summary>Writes a RepLayout property stream: checksum bit, then handle+1, bit count and bits per property.</summary>
-    private sealed class PayloadWriter
-    {
-        private readonly List<bool> _bits = [false];
-
-        public void Byte(int handle, byte value) => Field(handle, 8, bits => Bits(bits, value, 8));
-
-        public void Bool(int handle, bool value) => Field(handle, 1, bits => bits.Add(value));
-
-        public void Float(int handle, float value) =>
-            Field(handle, 32, bits => Bits(bits, BitConverter.SingleToUInt32Bits(value), 32));
-
-        public void String(int handle, string value)
-        {
-            var bytes = System.Text.Encoding.UTF8.GetBytes(value + "\0");
-            Field(handle, 32 + bytes.Length * 8, bits =>
-            {
-                Bits(bits, (uint)bytes.Length, 32);
-                foreach (var b in bytes)
-                {
-                    Bits(bits, b, 8);
-                }
-            });
-        }
-
-        public BitArchiveReader Build()
-        {
-            var bits = new List<bool>(_bits);
-            IntPacked(bits, 0);
-            var bytes = new byte[(bits.Count + 7) / 8];
-            for (var i = 0; i < bits.Count; i++)
-            {
-                if (bits[i])
-                {
-                    bytes[i / 8] |= (byte)(1 << (i % 8));
-                }
-            }
-
-            return new BitArchiveReader(bytes, bits.Count);
-        }
-
-        private void Field(int handle, int bitCount, Action<List<bool>> write)
-        {
-            IntPacked(_bits, (uint)handle + 1);
-            IntPacked(_bits, (uint)bitCount);
-            write(_bits);
-        }
-
-        private static void IntPacked(List<bool> bits, uint value)
-        {
-            do
-            {
-                var next = value >> 7;
-                var b = (byte)(((value & 0x7F) << 1) | (next != 0 ? 1u : 0u));
-                Bits(bits, b, 8);
-                value = next;
-            } while (value != 0);
-        }
-
-        private static void Bits(List<bool> bits, uint value, int count)
-        {
-            for (var i = 0; i < count; i++)
-            {
-                bits.Add(((value >> i) & 1) != 0);
-            }
-        }
-    }
 }

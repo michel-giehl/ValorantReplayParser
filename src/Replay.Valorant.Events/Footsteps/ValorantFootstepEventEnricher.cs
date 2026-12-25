@@ -1,9 +1,6 @@
-using Replay.Encoding.Net;
 using Replay.Models.Events;
 using Replay.Models.Net;
-using Replay.Valorant.Descriptors.Agents;
 using Replay.Valorant.Descriptors.Effects.Locational;
-using Replay.Valorant.GameState;
 
 namespace Replay.Valorant.Events.Footsteps;
 
@@ -12,41 +9,23 @@ internal sealed class ValorantFootstepEventEnricher : IReplayEventSink
     private readonly IReplayEventSink _inner;
     private readonly PlayerIdentityTracker _players;
 
-    public ValorantFootstepEventEnricher(IReplayEventSink inner, NetGuidCache netGuidCache)
+    public ValorantFootstepEventEnricher(IReplayEventSink inner, PlayerIdentityTracker players)
     {
         _inner = inner;
-        _players = new PlayerIdentityTracker(netGuidCache);
+        _players = players;
     }
 
     public void Emit(ReplayEvent replayEvent)
     {
-        switch (replayEvent)
+        if (replayEvent is RpcReceived
+            {
+                WasDecoded: true, Payload: ClientPlayOneShotEffectAtLocationParameters parameters,
+            } rpc && ResolveKind(parameters) is { } kind)
         {
-            case ExportGroupReceived exportGroup:
-                TrackExportGroup(exportGroup);
-                break;
-            case RpcReceived { WasDecoded: true, Payload: ClientPlayOneShotEffectAtLocationParameters parameters } rpc:
-                if (ResolveKind(parameters) is { } kind)
-                {
-                    _inner.Emit(Create(rpc, parameters, kind));
-                }
-                break;
+            _inner.Emit(Create(rpc, parameters, kind));
         }
 
         _inner.Emit(replayEvent);
-    }
-
-    private void TrackExportGroup(ExportGroupReceived exportGroup)
-    {
-        switch (exportGroup.Payload)
-        {
-            case GenericAgentDescriptor agent:
-                _players.TrackAgent(exportGroup.ActorNetGuid, agent);
-                break;
-            case BombPlayerStateDescriptor playerState:
-                _players.TrackPlayerState(exportGroup.ActorNetGuid, playerState);
-                break;
-        }
     }
 
     private ValorantFootstepReceived Create(
@@ -55,7 +34,7 @@ internal sealed class ValorantFootstepEventEnricher : IReplayEventSink
         ValorantFootstepKind kind)
     {
         var characterNetGuid = GetObject(parameters, "FXC.EffectContext")?.NetGuid;
-        var playerStateNetGuid = _players.GetPlayerState(characterNetGuid);
+        var player = _players.GetPlayer(characterNetGuid);
         return new ValorantFootstepReceived(
             rpc.TimeSeconds,
             rpc.PacketId,
@@ -64,8 +43,8 @@ internal sealed class ValorantFootstepEventEnricher : IReplayEventSink
             rpc.ChannelIndex,
             kind,
             characterNetGuid,
-            playerStateNetGuid,
-            _players.GetSubject(playerStateNetGuid),
+            player.PlayerStateNetGuid,
+            player.Subject,
             parameters.Location,
             parameters.Rotation,
             GetFloat(parameters, "FXC.Material"),

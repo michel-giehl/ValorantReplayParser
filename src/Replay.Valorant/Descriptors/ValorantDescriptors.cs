@@ -1,5 +1,4 @@
 using Replay.Models.Descriptors;
-using Replay.Models.Replay;
 using Replay.Valorant.Combat;
 using Replay.Valorant.Descriptors.Agents.Aggrobot;
 using Replay.Valorant.Descriptors.Agents;
@@ -188,8 +187,8 @@ public static class ValorantDescriptors
         catalog.Add(new AresAttributeSetDescriptor());
         catalog.Add(new AmmoComponentDescriptor());
         catalog.Add(new ZoomMultiplierComponentDescriptor());
-        catalog.AddExportGroup(new VersionedDefinition<AresInventoryDescriptor>(new())
-            .From(new ReplayReleaseVersion(13, 9), new(AresInventoryDescriptor.Release1309ItemSlotCount)));
+        catalog.AddExportGroup(
+            ReleaseLayouts.InventoryItemSlotCount.Select(slotCount => new AresInventoryDescriptor(slotCount)));
         catalog.Add(new ItemSlotDescriptor());
         catalog.Add(new MultiItemSlotDescriptor());
         catalog.Add(new PurchasedItemComponentDescriptor());

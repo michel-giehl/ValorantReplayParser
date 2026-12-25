@@ -1,9 +1,7 @@
-using Replay.Encoding.Net;
 using Replay.Models.Descriptors;
 using Replay.Models.Events;
 using Replay.Models.Net;
 using Replay.Models.Unreal;
-using Replay.Unreal.Parsing;
 using Replay.Valorant.Descriptors.Agents;
 using Replay.Valorant.Events.Flashes;
 using Replay.Valorant.Flashes.Descriptors;
@@ -18,7 +16,7 @@ public class ValorantFlashEventEnricherTests
     public void Emit_SparseBlindManagerUpdate_SkipsUnchangedSlotsAndPreservesHits(bool includeBlind)
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantFlashEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         RegisterPlayer(enricher, 20, 30, "target");
         SpawnAndExplodeKayo(enricher, 1, 100);
         var manager = BlindManager(7, 99, 0);
@@ -44,7 +42,7 @@ public class ValorantFlashEventEnricherTests
     public void Emit_BreachExitResult_SurvivesLaterMovementAndStopOrClose(bool closeWithoutStop)
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantFlashEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         enricher.Emit(SpawnFlash(1, 100, FlashPaths.BreachProjectile));
         var exit = new FVector(1481, -8750, 450) { ScaleFactor = 1 };
         var initial = new BreachFlashProjectileDescriptor { ExitLocation = exit };
@@ -86,7 +84,7 @@ public class ValorantFlashEventEnricherTests
     public void Emit_PossessedAbilityBlind_OnlyCountsActualAgent(uint device, bool blindManager)
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantFlashEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         var identity = new BombPlayerStateDescriptor
         {
             Subject = "target", SpawnedCharacter = new(20, null), PossessedCharacter = new(device, null),
@@ -134,7 +132,7 @@ public class ValorantFlashEventEnricherTests
     public void Emit_VyseBlindsOnlyNonAgent_PreservesExplosionWithoutPlayerHit()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantFlashEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         enricher.Emit(SpawnFlash(1, 100, FlashPaths.VyseFlashTrap));
         var manager = BlindManager(1, 101, 0);
         manager.ActiveBlinds![0]!.CausingActor = new(100, null);
@@ -146,12 +144,11 @@ public class ValorantFlashEventEnricherTests
         });
     }
 
-
     [Test]
     public void Emit_BreachWithoutExitResult_PreservesMovementFallback()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantFlashEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         enricher.Emit(SpawnFlash(1, 100, FlashPaths.BreachProjectile));
         var location = new FVector(10, 20, 30);
         var movement = new BreachFlashProjectileDescriptor { ReplicatedMovement = Movement(location) };
@@ -165,7 +162,7 @@ public class ValorantFlashEventEnricherTests
     public void Emit_ProjectileMovementAndStopRpc_EmitsOrderedLifecycleExactlyOnce()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantFlashEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         RegisterPlayer(enricher, characterNetGuid: 20, playerStateNetGuid: 30, "subject-1");
         enricher.Emit(SpawnFlash(1, 100, FlashPaths.KayoOverhandProjectile));
 
@@ -216,7 +213,7 @@ public class ValorantFlashEventEnricherTests
     public void Emit_SkyeSourceAndRepeatedActiveBlind_UsesAuthoritativeDurationOnce()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantFlashEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         RegisterPlayer(enricher, 20, 30, "subject-1");
         enricher.Emit(SpawnFlash(1, 100, FlashPaths.SkyeProjectile));
         enricher.Emit(Export(1.01f, 2, 100, Projectile(new(20, null), Movement(new FVector(1, 2, 3)))));
@@ -265,7 +262,7 @@ public class ValorantFlashEventEnricherTests
     public void Emit_YoruProjectileAndStopRpc_EmitsYoruLifecycle()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantFlashEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         RegisterPlayer(enricher, 20, 30, "subject-1");
         enricher.Emit(SpawnFlash(1, 100, FlashPaths.YoruProjectile));
         enricher.Emit(Export(1.01f, 2, 100, YoruProjectile(new(20, null), Movement(new FVector(4, 5, 6)))));
@@ -286,7 +283,7 @@ public class ValorantFlashEventEnricherTests
     public void Emit_HushRedirectStop_DetonatesWhenWindupEnds()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantFlashEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         RegisterPlayer(enricher, 20, 30, "hush");
         RegisterPlayer(enricher, 21, 31, "target");
         enricher.Emit(SpawnFlash(1, 100, FlashPaths.HushOverhandProjectile));
@@ -322,7 +319,7 @@ public class ValorantFlashEventEnricherTests
     public void Emit_HushBlindBeforeWindupStop_DetonatesOnceAtTheBlind()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantFlashEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         RegisterPlayer(enricher, 20, 30, "hush");
         RegisterPlayer(enricher, 21, 31, "target");
         enricher.Emit(SpawnFlash(1, 100, FlashPaths.HushUnderhandProjectile));
@@ -353,7 +350,7 @@ public class ValorantFlashEventEnricherTests
     public void Emit_VyseSourceAndRepeatedBlinds_EmitsReusableExplosions()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantFlashEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         RegisterPlayer(enricher, 20, 30, "subject-1");
         enricher.Emit(SpawnFlash(1, 100, FlashPaths.VyseFlashTrap));
         enricher.Emit(Export(1.01f, 2, 100, new VyseFlashSourceDescriptor
@@ -389,7 +386,7 @@ public class ValorantFlashEventEnricherTests
     public void Emit_BlindWithoutDurationOrSource_RemainsExplicitlyUnresolved()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantFlashEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         RegisterPlayer(enricher, 20, 30, "subject-1");
         var manager = new BlindManagerComponentDescriptor
         {
@@ -414,7 +411,7 @@ public class ValorantFlashEventEnricherTests
     public void Complete_EffectTagAfterExplosionAndResolvedContext_EmitsFallbackOnly()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantFlashEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         RegisterPlayer(enricher, 20, 30, "subject-1");
         enricher.Emit(SpawnFlash(1, 100, FlashPaths.BreachProjectile));
         enricher.Emit(Export(1.01f, 2, 100, Projectile(new(20, null), Movement(new FVector(1, 2, 3)))));
@@ -441,7 +438,7 @@ public class ValorantFlashEventEnricherTests
     public void Complete_ClosedProjectileWithoutStopRpc_UsesDestroyedFallback()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantFlashEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         enricher.Emit(SpawnFlash(1, 100, FlashPaths.PhoenixRightProjectile));
         enricher.Emit(new ActorClosed(2, 3, 100, 1, ChannelCloseReason.Destroyed));
 
@@ -455,9 +452,8 @@ public class ValorantFlashEventEnricherTests
     public void Emit_BlindConfigFallback_RequiresOneRecentMatchingExplosion()
     {
         var sink = new CapturingReplayEventSink();
-        var cache = new NetGuidCache();
-        cache.SetNetGuidPath(900, "BlindConfig_Grenadier_Flash_C");
-        var enricher = new ValorantFlashEventEnricher(sink, cache);
+        var enricher = new ValorantEventEnricher(sink);
+        enricher.Emit(new NetGuidExported(0, 0, 900, "BlindConfig_Grenadier_Flash_C", 0));
         RegisterPlayer(enricher, 20, 30, "subject-1");
         RegisterPlayer(enricher, 21, 31, "subject-2");
 
@@ -482,7 +478,7 @@ public class ValorantFlashEventEnricherTests
     }
 
     private static void RegisterPlayer(
-        ValorantFlashEventEnricher enricher,
+        ValorantEventEnricher enricher,
         uint characterNetGuid,
         uint playerStateNetGuid,
         string subject)
@@ -500,7 +496,7 @@ public class ValorantFlashEventEnricherTests
     }
 
     private static void SpawnAndExplodeKayo(
-        ValorantFlashEventEnricher enricher,
+        ValorantEventEnricher enricher,
         float time,
         uint actorNetGuid)
     {

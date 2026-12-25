@@ -19,15 +19,15 @@ public sealed class InventoryDescriptorTests
         for (uint handle = 2; handle <= 17; handle++)
             exports[handle] = new() { Handle = handle, Name = "ItemSlots", CompatibleChecksum = 0 };
         var bound = Bind(descriptor, exports);
-        var payload = new List<byte>();
+        var payload = new BitWriter();
         for (uint handle = 2; handle <= 17; handle++)
         {
-            AppendPacked(payload, handle + 1);
-            AppendPacked(payload, 8);
-            AppendPacked(payload, handle == 2 ? 0 : handle + 40);
+            payload.WriteIntPacked(handle + 1);
+            payload.WriteIntPacked(8);
+            payload.WriteIntPacked(handle == 2 ? 0 : handle + 40);
         }
-        AppendPacked(payload, 0);
-        using var archive = new BitArchiveReader(payload.ToArray(), payload.Count * 8);
+        payload.WriteIntPacked(0);
+        using var archive = payload.ToArchive();
         var context = new FieldDecodeContext();
         var decoded = (AresInventoryDescriptor)new FieldPayloadParser()
             .ParseRepLayoutProperties(archive, bound, ref context, readPropertyChecksum: false).Payload!;
@@ -111,14 +111,14 @@ public sealed class InventoryDescriptorTests
     [Test]
     public void MultiContentsPreservesSparseIndicesAndExplicitZero()
     {
-        var bytes = new List<byte>();
-        AppendPacked(bytes, 3);
-        AppendPacked(bytes, 3);
-        AppendPacked(bytes, 3);
-        AppendPacked(bytes, 8);
-        AppendPacked(bytes, 0);
-        AppendPacked(bytes, 0);
-        AppendPacked(bytes, 0);
+        var bytes = new BitWriter();
+        bytes.WriteIntPacked(3);
+        bytes.WriteIntPacked(3);
+        bytes.WriteIntPacked(3);
+        bytes.WriteIntPacked(8);
+        bytes.WriteIntPacked(0);
+        bytes.WriteIntPacked(0);
+        bytes.WriteIntPacked(0);
         var update = DecodeContents(bytes.ToArray());
         Assert.That(update.Count, Is.EqualTo(3));
         Assert.That(update.Updates, Is.EqualTo(new[] { new ItemSlotContentUpdate(2, 0) }));
@@ -147,8 +147,8 @@ public sealed class InventoryDescriptorTests
     [Test]
     public void MultiContentsRejectsOversizedAllocation()
     {
-        var bytes = new List<byte>();
-        AppendPacked(bytes, 65537);
+        var bytes = new BitWriter();
+        bytes.WriteIntPacked(65537);
         var exception = Assert.Throws<ArchiveReadException>(() => DecodeContents(bytes.ToArray()));
         Assert.That(exception!.ErrorCode, Is.EqualTo(ArchiveErrorCode.InvalidCount));
     }
@@ -214,16 +214,5 @@ public sealed class InventoryDescriptorTests
         var value = ((IFieldDecoder)field.Decoder!).Decode(ref context, archive);
         Assert.That(archive.AtEnd, Is.True);
         return (ItemSlotContentsUpdate)value.ObjectValue!;
-    }
-
-    private static void AppendPacked(List<byte> bytes, uint value)
-    {
-        do
-        {
-            var next = (byte)((value & 0x7f) << 1);
-            value >>= 7;
-            if (value != 0) next |= 1;
-            bytes.Add(next);
-        } while (value != 0);
     }
 }

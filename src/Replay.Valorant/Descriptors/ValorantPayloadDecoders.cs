@@ -1,6 +1,5 @@
 using Replay.Encoding.Archives;
 using Replay.Models.Descriptors;
-using Replay.Models.Diagnostics;
 using Replay.Models.Events;
 using Replay.Unreal.Parsing;
 
@@ -17,61 +16,6 @@ internal static class ValorantPayloadDecoders
 
     public static IFieldDecoder RawPayload(string typeName) => new RawPayloadDecoder(typeName);
 
-    public static IFieldDecoder CapturedPayload(string typeName) =>
-        new CapturedPayloadDecoder(typeName);
-
-    public static IFieldDecoder PrimitiveOrRaw(IFieldDecoder primitiveDecoder, string typeName) =>
-        new PrimitiveOrRawDecoder(primitiveDecoder, typeName);
-
-    private sealed class PrimitiveOrRawDecoder : IFieldDecoder
-    {
-        private readonly IFieldDecoder _primitiveDecoder;
-        private readonly RawPayloadDecoder _rawDecoder;
-
-        public PrimitiveOrRawDecoder(IFieldDecoder primitiveDecoder, string typeName)
-        {
-            _primitiveDecoder = primitiveDecoder;
-            _rawDecoder = new RawPayloadDecoder(typeName);
-        }
-
-        public DecodedFieldValue Decode(ref FieldDecodeContext context, FBitArchive archive)
-        {
-            string? fallbackReason;
-            using (var checkpoint = archive.CreateCheckpoint())
-            {
-                try
-                {
-                    var value = _primitiveDecoder.Decode(ref context, archive);
-                    if (archive.AtEnd)
-                    {
-                        checkpoint.Commit();
-                        return value;
-                    }
-
-                    fallbackReason = $"Typed decoder left {archive.BitsRemaining} bits unread.";
-                }
-                catch (ArchiveReadException exception)
-                {
-                    fallbackReason = exception.Message;
-                }
-                catch (OverflowException exception)
-                {
-                    fallbackReason = exception.Message;
-                }
-            }
-
-            context.Diagnostics?.Add(new ReplayDiagnostic(
-                ReplayDiagnosticCode.RawPayloadFallback,
-                $"Field '{context.FieldName}' fell back to raw payload: {fallbackReason}",
-                context.CurrentPacketId,
-                context.ChannelIndex,
-                context.CurrentTimeSeconds,
-                context.ExportGroupPath,
-                context.FieldName));
-            return _rawDecoder.Decode(ref context, archive);
-        }
-    }
-
     private sealed class RawPayloadDecoder(string typeName) : IFieldDecoder
     {
         public DecodedFieldValue Decode(ref FieldDecodeContext context, FBitArchive archive)
@@ -80,27 +24,6 @@ internal static class ValorantPayloadDecoders
             var data = archive.ReadBits(bitCount);
 
             return DecodedFieldValue.FromObject(new ValorantRawPayload(typeName, bitCount, data));
-        }
-    }
-
-    private sealed class CapturedPayloadDecoder(string typeName) : IFieldDecoder
-    {
-        public DecodedFieldValue Decode(ref FieldDecodeContext context, FBitArchive archive)
-        {
-            var bitCount = checked((int)archive.BitsRemaining);
-            var bytes = new byte[(bitCount + 7) / 8];
-            for (var bit = 0; bit < bitCount; bit++)
-            {
-                if (archive.ReadBit())
-                {
-                    bytes[bit / 8] |= (byte)(1 << (bit % 8));
-                }
-            }
-
-            return DecodedFieldValue.FromObject(new ValorantCapturedPayload(
-                typeName,
-                bitCount,
-                Convert.ToBase64String(bytes)));
         }
     }
 
@@ -152,7 +75,3 @@ internal static class ValorantPayloadDecoders
         }
     }
 }
-public sealed record ValorantCapturedPayload(
-    string TypeName,
-    int BitCount,
-    string BitsBase64);

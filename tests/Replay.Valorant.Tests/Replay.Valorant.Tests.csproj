@@ -18,6 +18,7 @@
 
     <ItemGroup>
         <Using Include="NUnit.Framework" />
+        <Using Include="Replay.Tests.Shared" />
     </ItemGroup>
 
     <ItemGroup>
@@ -30,5 +31,8 @@
         <None Update="Fixtures\Brimstone\*.bin" CopyToOutputDirectory="PreserveNewest" />
         <None Update="Fixtures\CellularPatch\*.json" CopyToOutputDirectory="PreserveNewest" />
         <None Update="Fixtures\DescriptorCoverage\*.json" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+    <ItemGroup>
+        <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
     </ItemGroup>
 </Project>

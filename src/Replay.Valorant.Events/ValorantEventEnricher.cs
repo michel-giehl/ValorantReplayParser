@@ -18,6 +18,7 @@ namespace Replay.Valorant.Events;
 public sealed class ValorantEventEnricher : IReplayEventSink
 {
     private readonly NetGuidCache _netGuidCache = new();
+    private readonly PlayerIdentityTracker _players;
     private readonly IReplayEventSink _events;
     private readonly ValorantFlashEventEnricher _flashes;
     private readonly ValorantNearsightEventEnricher _nearsights;
@@ -27,10 +28,12 @@ public sealed class ValorantEventEnricher : IReplayEventSink
     public ValorantEventEnricher(IReplayEventSink sink)
     {
         ArgumentNullException.ThrowIfNull(sink);
-        _walls = new ValorantWallEventEnricher(new ValorantFootstepEventEnricher(new ValorantCrosshairEventEnricher(sink, _netGuidCache), _netGuidCache));
-        _nearsights = new ValorantNearsightEventEnricher(_walls, _netGuidCache);
-        _flashes = new ValorantFlashEventEnricher(_nearsights, _netGuidCache);
-        _events = new ValorantMovementEventEnricher(new ValorantShotEventEnricher(_flashes, _netGuidCache));
+        _players = new PlayerIdentityTracker(_netGuidCache);
+        var crosshairs = new ValorantCrosshairEventEnricher(sink, _players);
+        _walls = new ValorantWallEventEnricher(new ValorantFootstepEventEnricher(crosshairs, _players), _players);
+        _nearsights = new ValorantNearsightEventEnricher(_walls, _players, _netGuidCache);
+        _flashes = new ValorantFlashEventEnricher(_nearsights, _players, _netGuidCache);
+        _events = new ValorantMovementEventEnricher(new ValorantShotEventEnricher(_flashes, _players, _netGuidCache));
     }
 
     public void Emit(ReplayEvent replayEvent)
@@ -43,6 +46,7 @@ public sealed class ValorantEventEnricher : IReplayEventSink
             _netGuidCache.SetNetGuidPath(exported.NetGuid, exported.Path, new NetworkGuid(exported.OuterNetGuid));
         }
 
+        _players.Track(replayEvent);
         if (replayEvent is RpcReceived rpc && ValorantRoundPhaseChanged.From(rpc) is { } phase) _events.Emit(phase);
         if (replayEvent is ExportGroupReceived export && ValorantActorOwnerObserved.From(export) is { } owner) _events.Emit(owner);
         _events.Emit(replayEvent);

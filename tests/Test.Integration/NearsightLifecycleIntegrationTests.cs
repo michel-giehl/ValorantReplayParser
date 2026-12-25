@@ -43,7 +43,6 @@ public class NearsightLifecycleIntegrationTests
             Assert.That(ended, Has.Length.EqualTo(2));
             Assert.That(ended.All(effect => Math.Abs(effect.ObservedDurationSeconds - 2) < 1e-5), Is.True);
             Assert.That(context.PacketStats.MalformedPacketCount, Is.Zero);
-            Assert.That(context.BunchPayloadStats.MalformedPayloadCount, Is.Zero);
             Assert.That(context.PacketStats.PartialErrorCount, Is.Zero);
         });
 
@@ -74,7 +73,6 @@ public class NearsightLifecycleIntegrationTests
             Assert.That(hits, Has.Length.EqualTo(27));
             Assert.That(ended, Has.Length.EqualTo(29));
             Assert.That(context.PacketStats.MalformedPacketCount, Is.Zero);
-            Assert.That(context.BunchPayloadStats.MalformedPayloadCount, Is.Zero);
             Assert.That(context.PacketStats.PartialErrorCount, Is.Zero);
         });
 

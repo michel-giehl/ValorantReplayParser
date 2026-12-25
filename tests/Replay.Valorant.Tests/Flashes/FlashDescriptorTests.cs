@@ -1,5 +1,6 @@
 using Replay.Models.Descriptors;
 using Replay.Valorant.Descriptors;
+using Replay.Valorant.Descriptors.Agents;
 using Replay.Valorant.Flashes.Descriptors;
 
 namespace Replay.Valorant.Tests.Flashes;
@@ -56,7 +57,7 @@ public class FlashDescriptorTests
         Assert.Multiple(() =>
         {
             Assert.That(catalog.ExportGroupDescriptors.Single(candidate => candidate.Path == path),
-                Is.InstanceOf<IFlashProjectilePayload>());
+                Is.InstanceOf<IAbilityProjectilePayload>());
             Assert.That(stop.Handle, Is.EqualTo(stopHandle));
         });
     }

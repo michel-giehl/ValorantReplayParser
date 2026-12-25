@@ -36,9 +36,9 @@ public sealed class DamageLifeChangeEventTests
     [Test]
     public void SparseArrayAndFalseBoolKeepDecodedPresence()
     {
-        var writer = new Bits(); writer.Packed(2); writer.Packed(2);
-        writer.Field(13, p => p.Bit(false)); writer.Packed(0); writer.Packed(0);
-        Assert.That(DamageLifeChangeEvents.TryDecode(writer.Raw(), out var entries), Is.True);
+        var writer = new BitWriter(); writer.WriteIntPacked(2); writer.WriteIntPacked(2);
+        writer.WriteField(13, p => p.WriteBit(false)); writer.WriteIntPacked(0); writer.WriteIntPacked(0);
+        Assert.That(DamageLifeChangeEvents.TryDecode(Raw(writer), out var entries), Is.True);
         Assert.Multiple(() =>
         {
             Assert.That(entries, Has.Length.EqualTo(2)); Assert.That(entries[0], Is.Null);
@@ -54,31 +54,16 @@ public sealed class DamageLifeChangeEventTests
         var valid = new ValorantRawPayload("LifeChangeEvents", 177,
             Convert.FromHexString("02021620C32A18400000C6421A400000D0C11C02010000"));
         Assert.That(DamageLifeChangeEvents.TryDecode(valid with { BitCount = 150, Data = valid.Data[..19] }, out _), Is.False);
-        var shortFloat = new Bits(); shortFloat.Packed(1); shortFloat.Packed(1);
-        shortFloat.Field(11, p => { for (var i = 0; i < 31; i++) p.Bit(false); });
-        shortFloat.Packed(0); shortFloat.Packed(0);
-        Assert.That(DamageLifeChangeEvents.TryDecode(shortFloat.Raw(), out _), Is.False);
-        var longFloat = new Bits(); longFloat.Packed(1); longFloat.Packed(1);
-        longFloat.Field(11, p => { for (var i = 0; i < 33; i++) p.Bit(false); });
-        longFloat.Packed(0); longFloat.Packed(0);
-        Assert.That(DamageLifeChangeEvents.TryDecode(longFloat.Raw(), out _), Is.False);
+        var shortFloat = new BitWriter(); shortFloat.WriteIntPacked(1); shortFloat.WriteIntPacked(1);
+        shortFloat.WriteField(11, p => p.WriteBits(0, 31));
+        shortFloat.WriteIntPacked(0); shortFloat.WriteIntPacked(0);
+        Assert.That(DamageLifeChangeEvents.TryDecode(Raw(shortFloat), out _), Is.False);
+        var longFloat = new BitWriter(); longFloat.WriteIntPacked(1); longFloat.WriteIntPacked(1);
+        longFloat.WriteField(11, p => p.WriteBits(0, 33));
+        longFloat.WriteIntPacked(0); longFloat.WriteIntPacked(0);
+        Assert.That(DamageLifeChangeEvents.TryDecode(Raw(longFloat), out _), Is.False);
     }
 
-    internal sealed class Bits
-    {
-        private readonly List<bool> _bits = [];
-        public void Bit(bool value) => _bits.Add(value);
-        public void Packed(uint value)
-        {
-            do { var b = (byte)((value & 127) << 1); value >>= 7; if (value != 0) b |= 1;
-                for (var i = 0; i < 8; i++) Bit((b & (1 << i)) != 0); } while (value != 0);
-        }
-        public void Field(uint handle, Action<Bits> payload)
-        { var p = new Bits(); payload(p); Packed(handle + 1); Packed((uint)p._bits.Count); _bits.AddRange(p._bits); }
-        public void Float(float value)
-        { foreach (var b in BitConverter.GetBytes(value)) for (var i = 0; i < 8; i++) Bit((b & (1 << i)) != 0); }
-        public ValorantRawPayload Raw()
-        { var bytes = new byte[(_bits.Count + 7) / 8]; for (var i = 0; i < _bits.Count; i++) if (_bits[i]) bytes[i / 8] |= (byte)(1 << (i % 8));
-            return new("LifeChangeEvents", _bits.Count, bytes); }
-    }
+    private static ValorantRawPayload Raw(BitWriter writer) =>
+        new("LifeChangeEvents", writer.BitCount, writer.ToArray());
 }

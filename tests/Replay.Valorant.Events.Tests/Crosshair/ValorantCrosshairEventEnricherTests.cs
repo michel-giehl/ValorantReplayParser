@@ -1,4 +1,3 @@
-using Replay.Encoding.Net;
 using Replay.Models.Events;
 using Replay.Valorant.Crosshair;
 using Replay.Valorant.Events.Crosshair;
@@ -16,7 +15,7 @@ public class ValorantCrosshairEventEnricherTests
     public void Emit_FirstUpdate_ForwardsNativeEventThenEmitsTheMergedCrosshair()
     {
         var sink = new CapturingSink();
-        var enricher = new ValorantCrosshairEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         var export = PlayerState(1.5f, 7, 30, "jett", update =>
         {
             update.Add(ColorR, (byte)0);
@@ -45,7 +44,7 @@ public class ValorantCrosshairEventEnricherTests
     public void Emit_LaterUpdate_MergesOntoThePreviousStateAndKeepsEarlierSnapshotsIntact()
     {
         var sink = new CapturingSink();
-        var enricher = new ValorantCrosshairEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         enricher.Emit(PlayerState(1, 1, 30, "jett", update =>
         {
             update.Add(InnerThickness, 3f);
@@ -68,7 +67,7 @@ public class ValorantCrosshairEventEnricherTests
     public void Emit_PlayersAreKeptApart()
     {
         var sink = new CapturingSink();
-        var enricher = new ValorantCrosshairEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         enricher.Emit(PlayerState(1, 1, 30, "a", update => update.Add(InnerThickness, 3f)));
         enricher.Emit(PlayerState(1, 2, 32, "b", update => update.Add(DisplayDot, true)));
 
@@ -85,7 +84,7 @@ public class ValorantCrosshairEventEnricherTests
     public void Emit_CompleteUpdates_AreNotFlaggedPartial()
     {
         var sink = new CapturingSink();
-        var enricher = new ValorantCrosshairEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
 
         enricher.Emit(PlayerState(1, 1, 30, "jett", update => update.Add(InnerThickness, 3f)));
 
@@ -101,7 +100,7 @@ public class ValorantCrosshairEventEnricherTests
     public void Emit_UpdateWithUnmatchedLeaves_FlagsThePlayerPartialFromThenOn()
     {
         var sink = new CapturingSink();
-        var enricher = new ValorantCrosshairEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
         enricher.Emit(PlayerState(1, 1, 30, "jett", update =>
         {
             update.Add(InnerThickness, 3f);
@@ -126,7 +125,7 @@ public class ValorantCrosshairEventEnricherTests
     public void Emit_UpdateWithoutCrosshair_EmitsNothingExtra()
     {
         var sink = new CapturingSink();
-        var enricher = new ValorantCrosshairEventEnricher(sink, new NetGuidCache());
+        var enricher = new ValorantEventEnricher(sink);
 
         enricher.Emit(PlayerState(1, 1, 30, "jett", update: null));
 

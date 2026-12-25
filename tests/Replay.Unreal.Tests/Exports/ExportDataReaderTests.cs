@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using Replay.Encoding.Archives;
 using Replay.Encoding.Net;
 using Replay.Models.Errors;
@@ -127,16 +126,16 @@ public class ExportDataReaderTests
         var bytes = BuildNetFieldExports(
             writer =>
             {
-                AddIntPacked(writer, 11);
-                AddIntPacked(writer, 1);
-                AddFString(writer, "/Game/Test.Test_C");
-                AddIntPacked(writer, 2);
+                writer.WriteIntPacked(11);
+                writer.WriteIntPacked(1);
+                writer.WriteFString("/Game/Test.Test_C");
+                writer.WriteIntPacked(2);
                 AddNetFieldExport(writer, handle: 1, name: "ExistingField");
 
-                AddIntPacked(writer, 11);
-                AddIntPacked(writer, 1);
-                AddFString(writer, "/Game/Test.Test_C");
-                AddIntPacked(writer, 4);
+                writer.WriteIntPacked(11);
+                writer.WriteIntPacked(1);
+                writer.WriteFString("/Game/Test.Test_C");
+                writer.WriteIntPacked(4);
                 AddNetFieldExport(writer, handle: 3, name: "ExpandedField");
             },
             exportCount: 2);
@@ -159,8 +158,8 @@ public class ExportDataReaderTests
         var bytes = BuildNetFieldExports(
             writer =>
             {
-                AddIntPacked(writer, 42);
-                AddIntPacked(writer, 0);
+                writer.WriteIntPacked(42);
+                writer.WriteIntPacked(0);
             });
 
         var exception = Assert.Throws<InvalidReplayDataException>(() =>
@@ -176,10 +175,10 @@ public class ExportDataReaderTests
         var bytes = BuildNetFieldExports(
             writer =>
             {
-                AddIntPacked(writer, 11);
-                AddIntPacked(writer, 1);
-                AddFString(writer, "/Game/Test.Test_C");
-                AddIntPacked(writer, 1);
+                writer.WriteIntPacked(11);
+                writer.WriteIntPacked(1);
+                writer.WriteFString("/Game/Test.Test_C");
+                writer.WriteIntPacked(1);
                 AddNetFieldExport(writer, handle: 2, name: "OutOfRangeField");
             });
 
@@ -193,10 +192,10 @@ public class ExportDataReaderTests
     {
         var cache = new NetGuidCache();
         var payload = BuildNetGuidPayload(17, "/Game/Test.Test_C");
-        var bytes = new List<byte>();
-        AddIntPacked(bytes, 1);
-        AddInt32(bytes, payload.Length);
-        bytes.AddRange(payload);
+        var bytes = new BitWriter();
+        bytes.WriteIntPacked(1);
+        bytes.WriteInt32(payload.Length);
+        bytes.WriteBytes(payload);
 
         var exported = new List<(uint Guid, string Path, uint Outer)>();
         new ExportDataReader(new FBinaryArchive(bytes.ToArray()), cache,
@@ -214,9 +213,9 @@ public class ExportDataReaderTests
     public void ReadExportGuids_NegativePayloadSize_Throws()
     {
         var cache = new NetGuidCache();
-        var bytes = new List<byte>();
-        AddIntPacked(bytes, 1);
-        AddInt32(bytes, -1);
+        var bytes = new BitWriter();
+        bytes.WriteIntPacked(1);
+        bytes.WriteInt32(-1);
 
         Assert.Throws<InvalidReplayDataException>(() =>
             new ExportDataReader(new FBinaryArchive(bytes.ToArray()), cache).ReadExportGuids());
@@ -226,12 +225,11 @@ public class ExportDataReaderTests
     public void ReadExportGuids_TrailingPayloadDataThrows()
     {
         var cache = new NetGuidCache();
-        var payload = BuildNetGuidPayload(17, "/Game/Test.Test_C").ToList();
-        payload.Add(0xFF);
-        var bytes = new List<byte>();
-        AddIntPacked(bytes, 1);
-        AddInt32(bytes, payload.Count);
-        bytes.AddRange(payload);
+        byte[] payload = [.. BuildNetGuidPayload(17, "/Game/Test.Test_C"), 0xFF];
+        var bytes = new BitWriter();
+        bytes.WriteIntPacked(1);
+        bytes.WriteInt32(payload.Length);
+        bytes.WriteBytes(payload);
 
         var exception = Assert.Throws<ArchiveReadException>(() =>
             new ExportDataReader(new FBinaryArchive(bytes.ToArray()), cache).ReadExportGuids());
@@ -239,25 +237,25 @@ public class ExportDataReaderTests
         Assert.That(exception!.ErrorCode, Is.EqualTo(ArchiveErrorCode.UnexpectedTrailingData));
     }
 
-    private static byte[] BuildNetFieldExports(Action<List<byte>> writeExports, uint exportCount = 1)
+    private static byte[] BuildNetFieldExports(Action<BitWriter> writeExports, uint exportCount = 1)
     {
-        var bytes = new List<byte>();
-        AddIntPacked(bytes, exportCount);
+        var bytes = new BitWriter();
+        bytes.WriteIntPacked(exportCount);
         writeExports(bytes);
         return bytes.ToArray();
     }
 
     private static void AddGroup(
-        List<byte> bytes,
+        BitWriter bytes,
         uint pathNameIndex,
         string pathName,
         uint groupLength,
         bool addField)
     {
-        AddIntPacked(bytes, pathNameIndex);
-        AddIntPacked(bytes, 1);
-        AddFString(bytes, pathName);
-        AddIntPacked(bytes, groupLength);
+        bytes.WriteIntPacked(pathNameIndex);
+        bytes.WriteIntPacked(1);
+        bytes.WriteFString(pathName);
+        bytes.WriteIntPacked(groupLength);
 
         if (addField)
         {
@@ -265,70 +263,34 @@ public class ExportDataReaderTests
         }
         else
         {
-            bytes.Add(0);
+            bytes.WriteByte(0);
         }
     }
 
-    private static void AddExistingGroupField(List<byte> bytes, uint pathNameIndex, uint handle, string name)
+    private static void AddExistingGroupField(BitWriter bytes, uint pathNameIndex, uint handle, string name)
     {
-        AddIntPacked(bytes, pathNameIndex);
-        AddIntPacked(bytes, 0);
+        bytes.WriteIntPacked(pathNameIndex);
+        bytes.WriteIntPacked(0);
         AddNetFieldExport(bytes, handle, name);
     }
 
-    private static void AddNetFieldExport(List<byte> bytes, uint handle, string name)
+    private static void AddNetFieldExport(BitWriter bytes, uint handle, string name)
     {
-        bytes.Add(1);
-        AddIntPacked(bytes, handle);
-        AddUInt32(bytes, 0xAABBCCDD);
-        bytes.Add(0);
-        AddFString(bytes, name);
-        AddInt32(bytes, 0);
+        bytes.WriteByte(1);
+        bytes.WriteIntPacked(handle);
+        bytes.WriteUInt32(0xAABBCCDD);
+        bytes.WriteByte(0);
+        bytes.WriteFString(name);
+        bytes.WriteInt32(0);
     }
 
     private static byte[] BuildNetGuidPayload(uint netGuid, string pathName)
     {
-        var bytes = new List<byte>();
-        AddIntPacked(bytes, netGuid);
-        bytes.Add((byte)ExportFlags.HasPath);
-        AddIntPacked(bytes, 0);
-        AddFString(bytes, pathName);
+        var bytes = new BitWriter();
+        bytes.WriteIntPacked(netGuid);
+        bytes.WriteByte((byte)ExportFlags.HasPath);
+        bytes.WriteIntPacked(0);
+        bytes.WriteFString(pathName);
         return bytes.ToArray();
-    }
-
-    private static void AddFString(List<byte> bytes, string value)
-    {
-        var encoded = System.Text.Encoding.UTF8.GetBytes(value + '\0');
-        AddInt32(bytes, encoded.Length);
-        bytes.AddRange(encoded);
-    }
-
-    private static void AddUInt32(List<byte> bytes, uint value)
-    {
-        Span<byte> buffer = stackalloc byte[4];
-        BinaryPrimitives.WriteUInt32LittleEndian(buffer, value);
-        bytes.AddRange(buffer.ToArray());
-    }
-
-    private static void AddInt32(List<byte> bytes, int value)
-    {
-        Span<byte> buffer = stackalloc byte[4];
-        BinaryPrimitives.WriteInt32LittleEndian(buffer, value);
-        bytes.AddRange(buffer.ToArray());
-    }
-
-    private static void AddIntPacked(List<byte> bytes, uint value)
-    {
-        do
-        {
-            var nextByte = (byte)((value & 0x7F) << 1);
-            value >>= 7;
-            if (value != 0)
-            {
-                nextByte |= 1;
-            }
-
-            bytes.Add(nextByte);
-        } while (value != 0);
     }
 }

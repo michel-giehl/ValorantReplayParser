@@ -101,13 +101,6 @@ public sealed class GumshoeDescriptorTests
         Assert.That(unknown.EffectContainerPath, Is.Null);
     }
 
-    private static DecodedFieldValue Decode(ExportGroupDescriptor descriptor, string property, string base64, int bits)
-    {
-        using var archive = new BitArchiveReader(Convert.FromBase64String(base64), bits);
-        var context = new FieldDecodeContext();
-        var decoder = (IFieldDecoder)descriptor.Fields.Single(f => f.PropertyName == property).Decoder!;
-        var value = decoder.Decode(ref context, archive);
-        Assert.That(archive.AtEnd, Is.True, property);
-        return value;
-    }
+    private static DecodedFieldValue Decode(ExportGroupDescriptor descriptor, string property, string base64, int bits) =>
+        CatalogDecoding.DecodeField(descriptor.Path, property, Convert.FromBase64String(base64), bits);
 }

@@ -1,5 +1,6 @@
 using Replay.Models.Descriptors;
 using Replay.Models.Net;
+using Replay.Models.Replay;
 using Replay.Unreal.Parsing;
 
 namespace Replay.Valorant.Combat;
@@ -7,12 +8,12 @@ namespace Replay.Valorant.Combat;
 public sealed class MulticastNotifyDamageBaseParameters : DamageParameters<MulticastNotifyDamageBaseParameters>
 {
     public MulticastNotifyDamageBaseParameters()
-        : this(hasKillCreditPlayerState: true)
+        : this(DamageResponseLayout.Default)
     {
     }
 
-    public MulticastNotifyDamageBaseParameters(bool hasKillCreditPlayerState, bool hasDamageIcon = false)
-        : base(hasKillCreditPlayerState, hasDamageIcon)
+    internal MulticastNotifyDamageBaseParameters(DamageResponseLayout layout)
+        : base(layout)
     {
     }
 
@@ -28,19 +29,15 @@ public sealed class MulticastNotifyDamageBaseParameters : DamageParameters<Multi
 
     protected override void Configure()
     {
-        AddSharedFields();
-        AddPropertyHandle(LayoutHandle(26), x => x.AssistsList).RepLayoutDynamicArray(
-            new Replay.Models.Replay.VersionedDefinition<DamageAssist>(new(LayoutHandle(27))));
-        AddDeathFields(LayoutHandle(32));
-    }
-
-    private void AddDeathFields(uint firstHandle)
-    {
-        AddPropertyHandle(firstHandle, x => x.KillsForKiller, ExportCategory.Gunplay).Int32();
-        AddPropertyHandle(firstHandle + 1, x => x.KillsForVictim, ExportCategory.Gunplay).Int32();
-        AddPropertyHandle(firstHandle + 2, x => x.DeathAnimMontage, ExportCategory.Gunplay).ObjectNetGuid();
-        AddPropertyHandle(firstHandle + 3, x => x.DeathMontageEffectOverride).ObjectNetGuid();
-        AddPropertyHandle(firstHandle + 4, x => x.DeathMontageEffectOverrideContext).ObjectNetGuid();
-        AddPropertyHandle(firstHandle + 5, "bDeathMontageEffectOverrideIsQueued", x => x.DeathMontageEffectOverrideIsQueued, ExportCategory.Gunplay).Bool();
+        var handle = AddDamageResponse(0);
+        AddPropertyHandle(handle++, x => x.AssistsList).RepLayoutDynamicArray(
+            new VersionedDefinition<DamageAssist>(new(firstHandle: handle)));
+        handle += DamageAssist.LeafCount;
+        AddPropertyHandle(handle++, x => x.KillsForKiller, ExportCategory.Gunplay).Int32();
+        AddPropertyHandle(handle++, x => x.KillsForVictim, ExportCategory.Gunplay).Int32();
+        AddPropertyHandle(handle++, x => x.DeathAnimMontage, ExportCategory.Gunplay).ObjectNetGuid();
+        AddPropertyHandle(handle++, x => x.DeathMontageEffectOverride).ObjectNetGuid();
+        AddPropertyHandle(handle++, x => x.DeathMontageEffectOverrideContext).ObjectNetGuid();
+        AddPropertyHandle(handle, "bDeathMontageEffectOverrideIsQueued", x => x.DeathMontageEffectOverrideIsQueued, ExportCategory.Gunplay).Bool();
     }
 }

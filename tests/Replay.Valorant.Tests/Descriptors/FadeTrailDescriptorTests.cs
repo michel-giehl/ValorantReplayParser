@@ -1,6 +1,5 @@
 using Replay.Encoding.Archives;
 using Replay.Models.Descriptors;
-using Replay.Unreal.Parsing;
 using Replay.Valorant.Descriptors;
 using Replay.Valorant.Descriptors.Agents.BountyHunter;
 
@@ -69,31 +68,28 @@ public sealed class FadeTrailDescriptorTests
         Assert.Throws<ArchiveReadException>(() => Decode(new FadeTrailInitializeParameters(), "InitialPoints", array[..^5]));
     }
 
-    private static byte[] Vector(double x, double y, double z) =>
-        [.. BitConverter.GetBytes(x), .. BitConverter.GetBytes(y), .. BitConverter.GetBytes(z)];
+    private static byte[] Vector(double x, double y, double z)
+    {
+        var writer = new BitWriter();
+        writer.WriteVector(x, y, z);
+        return writer.ToArray();
+    }
 
     private static byte[] ArrayPayload(int count, params (int Index, byte[] Value)[] elements)
     {
-        // Packed array count/index, nested field handle 1, bounded FVector payload, terminators.
-        var bytes = new List<byte>(); Packed((uint)count);
+        var writer = new BitWriter();
+        writer.WriteIntPacked((uint)count);
         foreach (var (index, value) in elements)
         {
-            Packed((uint)index + 1); Packed(2); Packed((uint)value.Length * 8); bytes.AddRange(value); Packed(0);
+            writer.WriteIntPacked((uint)index + 1);
+            writer.WriteField(1, field => field.WriteBytes(value));
+            writer.WriteIntPacked(0);
         }
-        Packed(0); return bytes.ToArray();
-        void Packed(uint value)
-        {
-            do { var next = value >> 7; bytes.Add((byte)(((value & 127) << 1) | (next == 0 ? 0u : 1u))); value = next; } while (value != 0);
-        }
+
+        writer.WriteIntPacked(0);
+        return writer.ToArray();
     }
 
-    private static DecodedFieldValue Decode(ExportGroupDescriptor descriptor, string property, byte[] bytes, int? bits = null)
-    {
-        using var archive = new BitArchiveReader(bytes, bits ?? bytes.Length * 8);
-        var context = new FieldDecodeContext();
-        var decoder = (IFieldDecoder)descriptor.Fields.Single(f => f.PropertyName == property).Decoder!;
-        var result = decoder.Decode(ref context, archive);
-        Assert.That(archive.AtEnd, Is.True);
-        return result;
-    }
+    private static DecodedFieldValue Decode(ExportGroupDescriptor descriptor, string property, byte[] bytes, int? bits = null) =>
+        CatalogDecoding.DecodeField(descriptor.Path, property, bytes, bits);
 }

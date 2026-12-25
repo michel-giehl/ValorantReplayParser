@@ -344,22 +344,15 @@ public class RawPacketReaderTests
 
     private static byte[] BuildPacket(params Action<PacketBuilder>[] writeBunches)
     {
-        var totalBits = new List<bool>();
+        var packet = new BitWriter();
         foreach (var write in writeBunches)
         {
-            var builder = new PacketBuilder();
-            write(builder);
-            totalBits.AddRange(builder.HeaderBits);
+            var bunch = new PacketBuilder();
+            write(bunch);
+            packet.Append(bunch);
         }
 
-        var totalDataBits = totalBits.Count;
-        var byteCount = (totalDataBits + 1 + 7) / 8;
-        var packet = new byte[byteCount];
-        for (var i = 0; i < totalBits.Count; i++)
-            if (totalBits[i])
-                packet[i >> 3] |= (byte)(1 << (i & 7));
-        packet[totalDataBits >> 3] |= (byte)(1 << (totalDataBits & 7));
-        return packet;
+        return packet.ToPacket();
     }
 
     private static int ComputePacketBitSize(byte[] packet)
@@ -375,50 +368,10 @@ public class RawPacketReaderTests
         return bitSize;
     }
 
-    private sealed class PacketBuilder
+    private sealed class PacketBuilder : BitWriter
     {
-        public List<bool> HeaderBits { get; } = [];
+        public void WritePayloadSize(uint value) => WriteSerializedInt(value, Constants.MaxPacketSizeInBits);
 
-        public void WriteBit(bool value) => HeaderBits.Add(value);
-
-        public void WriteIntPacked(uint value)
-        {
-            do
-            {
-                var nextByte = (byte)((value & 0x7F) << 1);
-                value >>= 7;
-                if (value != 0)
-                    nextByte |= 1;
-                for (var i = 0; i < 8; i++)
-                    HeaderBits.Add((nextByte & (1 << i)) != 0);
-            } while (value != 0);
-        }
-
-        public void WriteSerializedInt(uint value, int maxValue)
-        {
-            uint mask = 1;
-            while ((value + mask) < (uint)maxValue)
-            {
-                HeaderBits.Add((value & mask) != 0);
-                mask <<= 1;
-            }
-        }
-
-        public void WritePayloadSize(uint value)
-        {
-            WriteSerializedInt(value, Constants.MaxPacketSizeInBits);
-        }
-
-        public void WritePayloadBits(int count)
-        {
-            for (var i = 0; i < count; i++)
-                HeaderBits.Add(false);
-        }
-
-        public void WriteFName(uint nameIndex)
-        {
-            WriteBit(true);
-            WriteIntPacked(nameIndex);
-        }
+        public void WritePayloadBits(int count) => WriteBits(0, count);
     }
 }

@@ -14,7 +14,7 @@ public class ValorantWallEventEnricherTests
     public void Emit_SageWallAndSegment_EmitsPlacementAndExactlyOnceDestruction()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantWallEventEnricher(sink);
+        var enricher = new ValorantEventEnricher(sink);
         RegisterPlayer(enricher, 20, 30, "sage");
         enricher.Emit(Spawn(1, 100, WallPaths.SageWall, new FVector(1, 2, 3)));
         enricher.Emit(Export(1, 2, 100, Owned(new SageWallDescriptor(), 60, 20)));
@@ -48,7 +48,7 @@ public class ValorantWallEventEnricherTests
     public void Emit_VyseTrapActivation_ConnectsPlacementActiveWallAndTrigger()
     {
         var sink = new CapturingReplayEventSink();
-        var enricher = new ValorantWallEventEnricher(sink);
+        var enricher = new ValorantEventEnricher(sink);
         RegisterPlayer(enricher, 20, 30, "vyse");
         RegisterPlayer(enricher, 40, 50, "trigger");
         enricher.Emit(Spawn(1, 100, WallPaths.VyseTrap, new FVector(1, 2, 3)));
@@ -81,6 +81,34 @@ public class ValorantWallEventEnricherTests
         });
     }
 
+    [Test]
+    public void Emit_SageWallWhilePlayerPossessesADrone_StillNamesTheAgentsPlayer()
+    {
+        var sink = new CapturingReplayEventSink();
+        var enricher = new ValorantEventEnricher(sink);
+        var playerState = new BombPlayerStateDescriptor
+        {
+            PossessedCharacter = new(90, null),
+            SpawnedCharacter = new(20, null),
+            Subject = "sage",
+        };
+        playerState.MarkDecoded(nameof(BombPlayerStateDescriptor.PossessedCharacter));
+        playerState.MarkDecoded(nameof(BombPlayerStateDescriptor.SpawnedCharacter));
+        playerState.MarkDecoded(nameof(BombPlayerStateDescriptor.Subject));
+        enricher.Emit(Export(0, 1, 30, playerState));
+
+        enricher.Emit(Spawn(1, 100, WallPaths.SageWall, new FVector(1, 2, 3)));
+        enricher.Emit(Export(1, 2, 100, Owned(new SageWallDescriptor(), 60, 20)));
+
+        var placed = sink.Events.OfType<ValorantWallPlaced>().Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(placed.CasterCharacterNetGuid, Is.EqualTo(20));
+            Assert.That(placed.CasterPlayerStateNetGuid, Is.EqualTo(30));
+            Assert.That(placed.CasterSubject, Is.EqualTo("sage"));
+        });
+    }
+
     private static T Owned<T>(T descriptor, uint owner, uint instigator)
         where T : WallOwnedActorDescriptor<T>
     {
@@ -108,7 +136,7 @@ public class ValorantWallEventEnricherTests
     };
 
     private static void RegisterPlayer(
-        ValorantWallEventEnricher enricher,
+        ValorantEventEnricher enricher,
         uint characterNetGuid,
         uint playerStateNetGuid,
         string subject)

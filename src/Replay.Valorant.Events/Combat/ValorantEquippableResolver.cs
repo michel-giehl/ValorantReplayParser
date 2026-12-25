@@ -1,12 +1,9 @@
 using Replay.Encoding.Net;
-using Replay.Models.Net;
 
 namespace Replay.Valorant.Events.Combat;
 
 public static class ValorantEquippableResolver
 {
-    private const int MaxOuterDepth = 16;
-
     private static readonly Definition[] CanonicalDefinitions =
     [
         Define("/Game/Characters/_Core/Equippable_Unarmed.Equippable_Unarmed_C", "Unarmed", ValorantEquippableCategory.Unarmed),
@@ -88,22 +85,16 @@ public static class ValorantEquippableResolver
 
     private static IEnumerable<string> GetPaths(uint netGuid, NetGuidCache? netGuidCache)
     {
-        if (netGuidCache is null || netGuid == 0)
+        if (netGuidCache is null)
         {
             yield break;
         }
 
-        var current = new NetworkGuid(netGuid);
-        for (var depth = 0; depth < MaxOuterDepth && current.IsValid; depth++)
+        foreach (var current in netGuidCache.SelfAndOuters(netGuid))
         {
-            if (netGuidCache.TryGetPath(current.Value, out var path))
+            if (netGuidCache.TryGetPath(current, out var path))
             {
                 yield return path;
-            }
-
-            if (!netGuidCache.TryGetOuterNetGuid(current.Value, out current))
-            {
-                yield break;
             }
         }
     }

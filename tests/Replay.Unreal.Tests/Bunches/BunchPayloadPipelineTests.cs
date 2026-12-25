@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using Replay.Encoding.Archives;
 using Replay.Models.Descriptors;
 using Replay.Models.Errors;
@@ -41,7 +40,6 @@ public class BunchPayloadPipelineTests
         {
             Assert.That(stats.BunchCount, Is.EqualTo(1));
             Assert.That(stats.PayloadBunchCount, Is.EqualTo(0));
-            Assert.That(stats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -58,7 +56,7 @@ public class BunchPayloadPipelineTests
             w.WriteBit(true);
             w.WriteBit(true);
             w.WriteIntPacked(8);
-            w.WriteBits(8, 0xAB);
+            w.WriteBits(0xAB, 8);
         });
 
         reader.ReadPacket(packet, 1, context.BunchPayloadPipeline.HandleBunchPayload);
@@ -69,7 +67,6 @@ public class BunchPayloadPipelineTests
             Assert.That(stats.ContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.ActorContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.ContentPayloadBitsSkipped, Is.EqualTo(8));
-            Assert.That(stats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -256,7 +253,6 @@ public class BunchPayloadPipelineTests
             Assert.That(state.ActorNetGuid.Value, Is.EqualTo(StaticTestNetGuid));
             Assert.That(state.ArchetypeNetGuid.IsValid, Is.False);
             Assert.That(context.BunchPayloadStats.ContentBlockCount, Is.EqualTo(1));
-            Assert.That(context.BunchPayloadStats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -273,7 +269,7 @@ public class BunchPayloadPipelineTests
             w.WriteBit(false);
             w.WriteBit(true);
             w.WriteIntPacked(8);
-            w.WriteBits(8, 0xAB);
+            w.WriteBits(0xAB, 8);
         });
 
         reader.ReadPacket(packet, 2, context.BunchPayloadPipeline.HandleBunchPayload);
@@ -285,9 +281,6 @@ public class BunchPayloadPipelineTests
             Assert.That(stats.ContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.ActorContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.ContentPayloadBitsSkipped, Is.EqualTo(8));
-            Assert.That(stats.DynamicOpenPayloadBunchCount, Is.EqualTo(0));
-            Assert.That(stats.DynamicOpenPayloadBitsSkipped, Is.EqualTo(0));
-            Assert.That(stats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -310,7 +303,7 @@ public class BunchPayloadPipelineTests
             w.WriteBit(false);
             w.WriteBit(true);
             w.WriteIntPacked(8);
-            w.WriteBits(8, 0xAB);
+            w.WriteBits(0xAB, 8);
         });
 
         reader.ReadPacket(packet, 2, context.BunchPayloadPipeline.HandleBunchPayload);
@@ -323,7 +316,6 @@ public class BunchPayloadPipelineTests
             Assert.That(stats.ContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.ActorContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.ContentPayloadBitsSkipped, Is.EqualTo(8));
-            Assert.That(stats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -344,7 +336,7 @@ public class BunchPayloadPipelineTests
             w.WriteBit(false);
             w.WriteBit(true);
             w.WriteIntPacked(8);
-            w.WriteBits(8, 0xAB);
+            w.WriteBits(0xAB, 8);
         });
 
         reader.ReadPacket(packet, 2, context.BunchPayloadPipeline.HandleBunchPayload);
@@ -356,7 +348,6 @@ public class BunchPayloadPipelineTests
             Assert.That(stats.ContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.ActorContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.ContentPayloadBitsSkipped, Is.EqualTo(8));
-            Assert.That(stats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -505,7 +496,7 @@ public class BunchPayloadPipelineTests
             w.WriteBit(false);
             w.WriteBit(true);
             w.WriteIntPacked(8);
-            w.WriteBits(8, 0xAB);
+            w.WriteBits(0xAB, 8);
         });
         reader.ReadPacket(postClosePayload, 3, context.BunchPayloadPipeline.HandleBunchPayload);
 
@@ -516,7 +507,6 @@ public class BunchPayloadPipelineTests
             Assert.That(closedChannel.IsDormant, Is.EqualTo(closeReason == ChannelCloseReason.Dormancy));
             Assert.That(context.BunchPayloadStats.ContentBlockCount, Is.EqualTo(0));
             Assert.That(context.BunchPayloadStats.ContentPayloadBitsSkipped, Is.EqualTo(0));
-            Assert.That(context.BunchPayloadStats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -533,7 +523,7 @@ public class BunchPayloadPipelineTests
             w.WriteBit(false);
             w.WriteBit(true);
             w.WriteIntPacked(16);
-            w.WriteBits(16, 0xABCD);
+            w.WriteBits(0xABCD, 16);
         });
 
         reader.ReadPacket(packet, 0, context.BunchPayloadPipeline.HandleBunchPayload);
@@ -545,7 +535,6 @@ public class BunchPayloadPipelineTests
             Assert.That(stats.ActorContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.SubobjectContentBlockCount, Is.EqualTo(0));
             Assert.That(stats.ContentPayloadBitsSkipped, Is.EqualTo(16));
-            Assert.That(stats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -569,8 +558,8 @@ public class BunchPayloadPipelineTests
             w.BeginPayload();
             w.WriteBit(true);
             w.WriteBit(true);
-            w.WriteIntPacked((uint)contentBits.Count);
-            w.WriteBits(contentBits);
+            w.WriteIntPacked((uint)contentBits.BitCount);
+            w.Append(contentBits);
         });
 
         reader.ReadPacket(packet, 0, context.BunchPayloadPipeline.HandleBunchPayload);
@@ -578,8 +567,7 @@ public class BunchPayloadPipelineTests
         Assert.Multiple(() =>
         {
             Assert.That(context.BunchPayloadStats.RepLayoutContentBlockCount, Is.EqualTo(1));
-            Assert.That(context.BunchPayloadStats.ContentPayloadBitsParsed, Is.EqualTo(contentBits.Count));
-            Assert.That(context.BunchPayloadStats.MalformedPayloadCount, Is.EqualTo(0));
+            Assert.That(context.BunchPayloadStats.ContentPayloadBitsParsed, Is.EqualTo(contentBits.BitCount));
         });
     }
 
@@ -604,8 +592,8 @@ public class BunchPayloadPipelineTests
             WriteSerializeNewActor(w);
             w.WriteBit(true);
             w.WriteBit(true);
-            w.WriteIntPacked((uint)contentBits.Count);
-            w.WriteBits(contentBits);
+            w.WriteIntPacked((uint)contentBits.BitCount);
+            w.Append(contentBits);
         });
 
         reader.ReadPacket(packet, 0, context.BunchPayloadPipeline.HandleBunchPayload);
@@ -616,7 +604,6 @@ public class BunchPayloadPipelineTests
             Assert.That(channel.ArchetypePath, Is.EqualTo("Default__Test_C"));
             Assert.That(channel.ReplicationClassPath, Is.EqualTo(TestPath));
             Assert.That(context.BunchPayloadStats.ContentPayloadBitsSkipped, Is.EqualTo(0));
-            Assert.That(context.BunchPayloadStats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -636,7 +623,7 @@ public class BunchPayloadPipelineTests
             WriteInternalLoadObject(w, netGuid: 50);
             w.WriteBit(true);
             w.WriteIntPacked(8);
-            w.WriteBits(8, 0xFF);
+            w.WriteBits(0xFF, 8);
         });
 
         reader.ReadPacket(packet, 0, context.BunchPayloadPipeline.HandleBunchPayload);
@@ -711,9 +698,9 @@ public class BunchPayloadPipelineTests
             WriteBunchHeaderBits(w, chIndex: 9);
             w.BeginPayload();
             w.WriteBit(false); w.WriteBit(true);
-            w.WriteIntPacked(4); w.WriteBits(4, 0xA);
+            w.WriteIntPacked(4); w.WriteBits(0xA, 4);
             w.WriteBit(false); w.WriteBit(true);
-            w.WriteIntPacked(8); w.WriteBits(8, 0xBC);
+            w.WriteIntPacked(8); w.WriteBits(0xBC, 8);
             w.WriteBit(false); w.WriteBit(false);
             WriteInternalLoadObject(w, netGuid: 70);
             w.WriteBit(false); w.WriteBit(true);
@@ -729,7 +716,6 @@ public class BunchPayloadPipelineTests
             Assert.That(stats.ActorContentBlockCount, Is.EqualTo(2));
             Assert.That(stats.DeletedContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.ContentPayloadBitsSkipped, Is.EqualTo(12));
-            Assert.That(stats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -757,7 +743,6 @@ public class BunchPayloadPipelineTests
             Assert.That(exception!.InnerException, Is.TypeOf<ArchiveReadException>());
             Assert.That(exception.Message, Does.Contain("packet 0"));
             Assert.That(exception.Message, Does.Contain("channel 10"));
-            Assert.That(stats.MalformedPayloadCount, Is.Zero);
         });
     }
 
@@ -785,8 +770,6 @@ public class BunchPayloadPipelineTests
         Assert.Multiple(() =>
         {
             Assert.That(exception!.InnerException, Is.TypeOf<ArchiveReadException>());
-            Assert.That(context.BunchPayloadStats.MalformedPayloadCount, Is.Zero);
-            Assert.That(context.BunchPayloadStats.MalformedContentBlockCount, Is.Zero);
             Assert.That(eventSink.Events, Is.Empty);
         });
     }
@@ -805,7 +788,7 @@ public class BunchPayloadPipelineTests
             w.WriteBit(true);
             w.WriteBit(true);
             w.WriteIntPacked(16);
-            w.WriteBits(6, 0x15);
+            w.WriteBits(0x15, 6);
         });
         reader.ReadPacket(p1, 0, context.BunchPayloadPipeline.HandleBunchPayload);
 
@@ -813,7 +796,7 @@ public class BunchPayloadPipelineTests
         {
             WriteBunchHeaderBits(w, chIndex: 11, bReliable: true, bPartial: true, bPartialInitial: false, bPartialFinal: true);
             w.BeginPayload();
-            w.WriteBits(10, 0x2A);
+            w.WriteBits(0x2A, 10);
         });
         reader.ReadPacket(p2, 1, context.BunchPayloadPipeline.HandleBunchPayload);
 
@@ -843,7 +826,7 @@ public class BunchPayloadPipelineTests
             w.WriteBit(false);
             w.WriteBit(true);
             w.WriteIntPacked(6);
-            w.WriteBits(6, 0x15);
+            w.WriteBits(0x15, 6);
         });
         reader.ReadPacket(p1, 0, context.BunchPayloadPipeline.HandleBunchPayload);
 
@@ -869,20 +852,18 @@ public class BunchPayloadPipelineTests
         var context = CreateContext();
         AddOpenChannel(context, 11);
         var reader = new RawPacketReader();
-        var payloadBuilder = new PacketBuilder();
-        payloadBuilder.BeginPayload();
-        payloadBuilder.WriteBit(true);
-        payloadBuilder.WriteBit(true);
-        payloadBuilder.WriteIntPacked(16);
-        payloadBuilder.WriteBits(6, 0x15);
-        payloadBuilder.WriteBits(10, 0x2A);
-        var completePayloadBits = payloadBuilder.PayloadBits;
+        var completePayload = new BitWriter();
+        completePayload.WriteBit(true);
+        completePayload.WriteBit(true);
+        completePayload.WriteIntPacked(16);
+        completePayload.WriteBits(0x15, 6);
+        completePayload.WriteBits(0x2A, 10);
 
         var p1 = BuildPacket(w =>
         {
             WriteBunchHeaderBits(w, chIndex: 11, bReliable: true, bPartial: true, bPartialInitial: true, bPartialFinal: false);
             w.BeginPayload();
-            w.WriteBits(completePayloadBits.Take(3).ToList());
+            w.Append(completePayload, 0, 3);
         });
         reader.ReadPacket(p1, 0, context.BunchPayloadPipeline.HandleBunchPayload);
 
@@ -890,7 +871,7 @@ public class BunchPayloadPipelineTests
         {
             WriteBunchHeaderBits(w, chIndex: 11, bReliable: true, bPartial: true, bPartialInitial: false, bPartialFinal: false);
             w.BeginPayload();
-            w.WriteBits(completePayloadBits.Skip(3).Take(7).ToList());
+            w.Append(completePayload, 3, 7);
         });
         reader.ReadPacket(p2, 1, context.BunchPayloadPipeline.HandleBunchPayload);
 
@@ -898,7 +879,7 @@ public class BunchPayloadPipelineTests
         {
             WriteBunchHeaderBits(w, chIndex: 11, bReliable: true, bPartial: true, bPartialInitial: false, bPartialFinal: true);
             w.BeginPayload();
-            w.WriteBits(completePayloadBits.Skip(10).ToList());
+            w.Append(completePayload, 10, completePayload.BitCount - 10);
         });
         reader.ReadPacket(p3, 2, context.BunchPayloadPipeline.HandleBunchPayload);
 
@@ -923,7 +904,7 @@ public class BunchPayloadPipelineTests
         {
             WriteBunchHeaderBits(w, chIndex: 12, bReliable: true, bPartial: true, bPartialInitial: false, bPartialFinal: true);
             w.BeginPayload();
-            w.WriteBits(8, 0x55);
+            w.WriteBits(0x55, 8);
         });
         reader.ReadPacket(packet, 0, context.BunchPayloadPipeline.HandleBunchPayload);
 
@@ -1006,40 +987,13 @@ public class BunchPayloadPipelineTests
         };
     }
 
-    private static List<bool> BuildRepLayoutPropertyBits(uint handle, int bitCount, byte[] data)
+    private static BitWriter BuildRepLayoutPropertyBits(uint handle, int bitCount, byte[] data)
     {
-        var bits = new List<bool> { false };
-        WriteIntPackedBits(bits, handle + 1);
-        WriteIntPackedBits(bits, (uint)bitCount);
-        WriteByteBits(bits, data, bitCount);
-        WriteIntPackedBits(bits, 0);
+        var bits = new BitWriter();
+        bits.WriteBit(false);
+        bits.WriteField(handle, field => field.WriteBits(data, bitCount));
+        bits.WriteIntPacked(0);
         return bits;
-    }
-
-    private static void WriteIntPackedBits(List<bool> bits, uint value)
-    {
-        do
-        {
-            var nextByte = (byte)((value & 0x7F) << 1);
-            value >>= 7;
-            if (value != 0)
-            {
-                nextByte |= 1;
-            }
-
-            for (var i = 0; i < 8; i++)
-            {
-                bits.Add((nextByte & (1 << i)) != 0);
-            }
-        } while (value != 0);
-    }
-
-    private static void WriteByteBits(List<bool> bits, byte[] data, int bitCount)
-    {
-        for (var i = 0; i < bitCount; i++)
-        {
-            bits.Add((data[i >> 3] & (1 << (i & 7))) != 0);
-        }
     }
 
     private static void WriteBunchHeaderBits(
@@ -1143,7 +1097,7 @@ public class BunchPayloadPipelineTests
         if (includeLocation)
         {
             w.WriteBit(true);
-            w.WriteQuantizedVectorScaled(-1000.0, -300.0, 300.0, scaleFactor: 10, componentBitCount: 15);
+            w.WriteQuantizedVector(-1000.0, -300.0, 300.0, scaleFactor: 10, componentBitCount: 15);
         }
 
         w.WriteBit(includeRotation);
@@ -1158,236 +1112,44 @@ public class BunchPayloadPipelineTests
         if (includeScale)
         {
             w.WriteBit(false);
-            w.WriteFVectorDouble(1.5, 1.5, 1.5);
+            w.WriteVector(1.5, 1.5, 1.5);
         }
 
         w.WriteBit(includeVelocity);
         if (includeVelocity)
         {
             w.WriteBit(true);
-            w.WriteQuantizedVectorDouble(10.25, -0.5, 0.125);
+            w.WriteUnquantizedVector(10.25, -0.5, 0.125);
         }
     }
 
     private static byte[] BuildPacket(params Action<PacketBuilder>[] writeBunches)
     {
-        var totalBits = new List<bool>();
+        var packet = new BitWriter();
         foreach (var write in writeBunches)
         {
-            var builder = new PacketBuilder();
-            write(builder);
-
-            totalBits.AddRange(builder.HeaderBits);
-
-            if (builder.PayloadBits.Count > 0)
-            {
-                WriteSerializedIntBits(totalBits, (uint)builder.PayloadBits.Count, Constants.MaxPacketSizeInBits);
-                totalBits.AddRange(builder.PayloadBits);
-            }
-            else
-            {
-                WriteSerializedIntBits(totalBits, 0, Constants.MaxPacketSizeInBits);
-            }
+            var bunch = new PacketBuilder();
+            write(bunch);
+            bunch.AppendTo(packet);
         }
 
-        var totalDataBits = totalBits.Count;
-        var byteCount = (totalDataBits + 1 + 7) / 8;
-        var packet = new byte[byteCount];
-        for (var i = 0; i < totalBits.Count; i++)
-        {
-            if (totalBits[i])
-            {
-                packet[i >> 3] |= (byte)(1 << (i & 7));
-            }
-        }
-
-        packet[totalDataBits >> 3] |= (byte)(1 << (totalDataBits & 7));
-        return packet;
+        return packet.ToPacket();
     }
 
-    private static void WriteSerializedIntBits(List<bool> bits, uint value, int maxValue)
+    /// <summary>One bunch: header bits, then the payload whose size the packet states in between.</summary>
+    private sealed class PacketBuilder : BitWriter
     {
-        uint writtenValue = 0;
-        for (uint mask = 1; writtenValue + mask < maxValue; mask <<= 1)
+        private int? _payloadStart;
+
+        public void BeginPayload() => _payloadStart = BitCount;
+
+        public void AppendTo(BitWriter packet)
         {
-            var bit = (value & mask) != 0;
-            bits.Add(bit);
-            if (bit)
-            {
-                writtenValue |= mask;
-            }
-        }
-    }
-
-    private sealed class PacketBuilder
-    {
-        private List<bool> _writeTarget;
-        public List<bool> HeaderBits { get; } = [];
-        public List<bool> PayloadBits { get; } = [];
-
-        public PacketBuilder()
-        {
-            _writeTarget = HeaderBits;
-        }
-
-        public void BeginPayload() => _writeTarget = PayloadBits;
-
-        public void WriteBit(bool value) => _writeTarget.Add(value);
-
-        public void WriteBits(List<bool> bits) => _writeTarget.AddRange(bits);
-
-        public void WriteByte(byte value)
-        {
-            for (var i = 0; i < 8; i++)
-            {
-                _writeTarget.Add((value & (1 << i)) != 0);
-            }
-        }
-
-        public void WriteIntPacked(uint value)
-        {
-            do
-            {
-                var nextByte = (byte)((value & 0x7F) << 1);
-                value >>= 7;
-                if (value != 0)
-                {
-                    nextByte |= 1;
-                }
-
-                for (var i = 0; i < 8; i++)
-                {
-                    _writeTarget.Add((nextByte & (1 << i)) != 0);
-                }
-            } while (value != 0);
-        }
-
-        public void WriteSerializedInt(uint value, int maxValue)
-        {
-            uint writtenValue = 0;
-            for (uint mask = 1; writtenValue + mask < maxValue; mask <<= 1)
-            {
-                var bit = (value & mask) != 0;
-                _writeTarget.Add(bit);
-                if (bit)
-                {
-                    writtenValue |= mask;
-                }
-            }
-        }
-
-        public void WriteQuantizedVectorScaled(
-            double x,
-            double y,
-            double z,
-            int scaleFactor,
-            int componentBitCount)
-        {
-            var info = (uint)(componentBitCount | (1 << 6));
-            WriteSerializedInt(info, 128);
-            WriteSignedBits((long)Math.Round(x * scaleFactor), componentBitCount);
-            WriteSignedBits((long)Math.Round(y * scaleFactor), componentBitCount);
-            WriteSignedBits((long)Math.Round(z * scaleFactor), componentBitCount);
-        }
-
-        public void WriteQuantizedVectorDouble(double x, double y, double z)
-        {
-            WriteSerializedInt(1 << 6, 128);
-            WriteDouble(x);
-            WriteDouble(y);
-            WriteDouble(z);
-        }
-
-        public void WriteFVectorDouble(double x, double y, double z)
-        {
-            WriteDouble(x);
-            WriteDouble(y);
-            WriteDouble(z);
-        }
-
-        private void WriteSignedBits(long value, int bitCount)
-        {
-            var mask = bitCount == 64 ? ulong.MaxValue : (1UL << bitCount) - 1;
-            WriteBits(bitCount, (ulong)value & mask);
-        }
-
-        public void WriteCompressedShortRotatorComponent(ushort value)
-        {
-            var hasValue = value != 0;
-            WriteBit(hasValue);
-            if (hasValue)
-            {
-                WriteUInt16(value);
-            }
-        }
-
-        public void WriteInt32(int value)
-        {
-            Span<byte> buf = stackalloc byte[4];
-            BinaryPrimitives.WriteInt32LittleEndian(buf, value);
-            foreach (var b in buf)
-            {
-                WriteByte(b);
-            }
-        }
-
-        public void WriteUInt16(ushort value)
-        {
-            Span<byte> buf = stackalloc byte[2];
-            BinaryPrimitives.WriteUInt16LittleEndian(buf, value);
-            foreach (var b in buf)
-            {
-                WriteByte(b);
-            }
-        }
-
-        public void WriteUInt32(uint value)
-        {
-            Span<byte> buf = stackalloc byte[4];
-            BinaryPrimitives.WriteUInt32LittleEndian(buf, value);
-            foreach (var b in buf)
-            {
-                WriteByte(b);
-            }
-        }
-
-        private void WriteUInt64(ulong value)
-        {
-            Span<byte> buf = stackalloc byte[8];
-            BinaryPrimitives.WriteUInt64LittleEndian(buf, value);
-            foreach (var b in buf)
-            {
-                WriteByte(b);
-            }
-        }
-
-        private void WriteDouble(double value)
-        {
-            WriteUInt64(BitConverter.DoubleToUInt64Bits(value));
-        }
-
-        public void WriteBits(int count, ulong value)
-        {
-            for (var i = 0; i < count; i++)
-            {
-                _writeTarget.Add((value & (1UL << i)) != 0);
-            }
-        }
-
-        public void WriteFString(string value)
-        {
-            var encoded = System.Text.Encoding.UTF8.GetBytes(value + '\0');
-            WriteInt32(encoded.Length);
-            foreach (var b in encoded)
-            {
-                WriteByte(b);
-            }
-        }
-
-        public void WriteFName(uint nameIndex)
-        {
-            WriteBit(true);
-            WriteIntPacked(nameIndex);
+            var headerBitCount = _payloadStart ?? BitCount;
+            var payloadBitCount = BitCount - headerBitCount;
+            packet.Append(this, 0, headerBitCount);
+            packet.WriteSerializedInt((uint)payloadBitCount, Constants.MaxPacketSizeInBits);
+            packet.Append(this, headerBitCount, payloadBitCount);
         }
     }
 

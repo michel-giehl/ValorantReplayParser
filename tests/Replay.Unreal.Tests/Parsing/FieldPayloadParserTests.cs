@@ -18,7 +18,7 @@ public class FieldPayloadParserTests
         ]);
 
         var payloadData = BuildFieldPayload();
-        var payload = new BitArchiveReader(payloadData.Bytes, payloadData.BitCount);
+        var payload = payloadData.ToArchive();
         var context = CreateContext("/Game/Test.Test_C");
 
         var result = new FieldPayloadParser().ParseContentPayload(payload, boundGroup, ref context);
@@ -42,7 +42,7 @@ public class FieldPayloadParserTests
 
         var payloadData = BuildFieldPayload(
             (handle: 999u, bitCount: 16, data: [0xFF, 0xFF]));
-        var payload = new BitArchiveReader(payloadData.Bytes, payloadData.BitCount);
+        var payload = payloadData.ToArchive();
         var context = CreateContext("/Game/Test.Test_C");
 
         var result = new FieldPayloadParser().ParseContentPayload(payload, boundGroup, ref context);
@@ -66,7 +66,7 @@ public class FieldPayloadParserTests
         var payloadData = BuildFieldPayload(
             (handle: 0u, bitCount: 0, data: []),
             (handle: 1u, bitCount: 32, data: BitConverter.GetBytes(42)));
-        var payload = new BitArchiveReader(payloadData.Bytes, payloadData.BitCount);
+        var payload = payloadData.ToArchive();
         var context = CreateContext("/Game/Test.Test_C");
 
         var result = new FieldPayloadParser().ParseContentPayload(payload, boundGroup, ref context);
@@ -92,7 +92,7 @@ public class FieldPayloadParserTests
 
         var intValue = BitConverter.GetBytes(42);
         var payloadData = BuildFieldPayload((handle: 0u, bitCount: 32, data: intValue));
-        var payload = new BitArchiveReader(payloadData.Bytes, payloadData.BitCount);
+        var payload = payloadData.ToArchive();
         var context = CreateContext("/Game/Test.Test_C");
 
         var result = new FieldPayloadParser().ParseContentPayload(payload, boundGroup, ref context);
@@ -125,7 +125,7 @@ public class FieldPayloadParserTests
         var payloadData = BuildFieldPayload(
             (handle: 0u, bitCount: 64, data: new byte[8]),
             (handle: 1u, bitCount: 32, data: intValue));
-        var payload = new BitArchiveReader(payloadData.Bytes, payloadData.BitCount);
+        var payload = payloadData.ToArchive();
         var context = CreateContext("/Game/Test.Test_C");
 
         var result = new FieldPayloadParser().ParseContentPayload(payload, boundGroup, ref context);
@@ -156,7 +156,7 @@ public class FieldPayloadParserTests
         var payloadData = BuildFieldPayload(
             (handle: 0u, bitCount: 32, data: intBytes),
             (handle: 1u, bitCount: 32, data: floatBytes));
-        var payload = new BitArchiveReader(payloadData.Bytes, payloadData.BitCount);
+        var payload = payloadData.ToArchive();
         var context = CreateContext("/Game/Test.Test_C");
 
         var result = new FieldPayloadParser().ParseContentPayload(payload, boundGroup, ref context);
@@ -183,9 +183,10 @@ public class FieldPayloadParserTests
             (0, true, PrimitiveDecoders.ObjectNetGuid, "GuidField"),
         ]);
 
-        var guidBytes = EncodeIntPacked(42);
-        var payloadData = BuildFieldPayload((handle: 0u, bitCount: guidBytes.Length * 8, data: guidBytes));
-        var payload = new BitArchiveReader(payloadData.Bytes, payloadData.BitCount);
+        var guid = new BitWriter();
+        guid.WriteIntPacked(42);
+        var payloadData = BuildFieldPayload((handle: 0u, bitCount: guid.BitCount, data: guid.ToArray()));
+        var payload = payloadData.ToArchive();
         var context = CreateContext("/Game/Test.Test_C");
 
         var result = new FieldPayloadParser().ParseContentPayload(payload, boundGroup, ref context);
@@ -212,7 +213,7 @@ public class FieldPayloadParserTests
         var payloadData = BuildFunctionParameterPayload(
             terminator: false,
             (handle: 0u, bitCount: 32, data: BitConverter.GetBytes(42)));
-        var payload = new BitArchiveReader(payloadData.Bytes, payloadData.BitCount);
+        var payload = payloadData.ToArchive();
         var context = CreateContext("/Game/Test.Test_C:SomeFunction");
 
         var result = new FieldPayloadParser().ParseRepLayoutProperties(
@@ -252,7 +253,7 @@ public class FieldPayloadParserTests
         };
 
         var payloadData = BuildClassNetCachePayload(handle: 0, functionCount: 1, bitCount: 8, data: [0xFF]);
-        var payload = new BitArchiveReader(payloadData.Bytes, payloadData.BitCount);
+        var payload = payloadData.ToArchive();
         var context = CreateContext("/Game/Test.Test_C_ClassNetCache");
 
         var invocations = new FieldPayloadParser().ParseClassNetCachePayload(payload, boundCache, ref context);
@@ -285,12 +286,12 @@ public class FieldPayloadParserTests
             Enabled = true,
             FunctionsByHandle = functions,
         };
-        var bits = new List<bool>();
-        WriteSerializedInt(bits, value: 4, maxValue: functions.Length);
-        WriteIntPacked(bits, 1);
-        bits.Add(false);
-        bits.AddRange([false, false, false, false, false]);
-        var payload = new BitArchiveReader(PackBits(bits), bits.Count);
+        var bits = new BitWriter();
+        bits.WriteSerializedInt(4, functions.Length);
+        bits.WriteIntPacked(1);
+        bits.WriteBit(false);
+        bits.WriteBits(0, 5);
+        var payload = bits.ToArchive();
         var context = CreateContext(boundCache.Path);
 
         var invocations = new FieldPayloadParser().ParseClassNetCachePayload(payload, boundCache, ref context);
@@ -308,7 +309,7 @@ public class FieldPayloadParserTests
     {
         var boundCache = CreateSingleFunctionBoundCache(new SkipRpcDecoder());
         var payloadData = BuildClassNetCachePayload(handle: 0, functionCount: 1, bitCount: 16, data: [0xFF], dataBitCount: 8);
-        var payload = new BitArchiveReader(payloadData.Bytes, payloadData.BitCount);
+        var payload = payloadData.ToArchive();
         var context = new FieldDecodeContext
         {
             ExportGroupPath = "/Game/Test.Test_C_ClassNetCache",
@@ -335,7 +336,7 @@ public class FieldPayloadParserTests
     {
         var boundCache = CreateSingleFunctionBoundCache(new UnderReadingRpcDecoder());
         var payloadData = BuildClassNetCachePayload(handle: 0, functionCount: 1, bitCount: 8, data: [0xFF]);
-        var payload = new BitArchiveReader(payloadData.Bytes, payloadData.BitCount);
+        var payload = payloadData.ToArchive();
         var context = CreateContext("/Game/Test.Test_C_ClassNetCache");
 
         var exception = Assert.Throws<InvalidReplayDataException>(() =>
@@ -400,95 +401,45 @@ public class FieldPayloadParserTests
         ],
     };
 
-    private static FieldPayloadData BuildFieldPayload(params (uint handle, int bitCount, byte[] data)[] fields)
+    private static BitWriter BuildFieldPayload(params (uint handle, int bitCount, byte[] data)[] fields)
     {
-        var bits = new List<bool>();
-        bits.Add(false);
-        foreach (var (handle, bitCount, data) in fields)
-        {
-            WriteIntPacked(bits, handle + 1);
-            WriteIntPacked(bits, (uint)bitCount);
-            WriteBits(bits, data, bitCount);
-        }
-
-        WriteIntPacked(bits, 0);
-
-        return new FieldPayloadData(PackBits(bits), bits.Count);
+        var bits = new BitWriter();
+        bits.WriteBit(false);
+        WriteFields(bits, fields);
+        bits.WriteIntPacked(0);
+        return bits;
     }
 
-    private static FieldPayloadData BuildFunctionParameterPayload(
+    private static BitWriter BuildFunctionParameterPayload(
         bool terminator,
         params (uint handle, int bitCount, byte[] data)[] fields)
     {
-        var bits = new List<bool>();
+        var bits = new BitWriter();
+        WriteFields(bits, fields);
+        bits.WriteBit(terminator);
+        return bits;
+    }
+
+    private static void WriteFields(BitWriter bits, (uint handle, int bitCount, byte[] data)[] fields)
+    {
         foreach (var (handle, bitCount, data) in fields)
         {
-            WriteIntPacked(bits, handle + 1);
-            WriteIntPacked(bits, (uint)bitCount);
-            WriteBits(bits, data, bitCount);
-        }
-
-        bits.Add(terminator);
-        return new FieldPayloadData(PackBits(bits), bits.Count);
-    }
-
-    private static void WriteIntPacked(List<bool> bits, uint value)
-    {
-        var bytes = EncodeIntPacked(value);
-        WriteBits(bits, bytes, bytes.Length * 8);
-    }
-
-    private static void WriteBits(List<bool> bits, byte[] data, int bitCount)
-    {
-        for (var i = 0; i < bitCount; i++)
-        {
-            bits.Add((data[i >> 3] & (1 << (i & 7))) != 0);
+            bits.WriteField(handle, field => field.WriteBits(data, bitCount));
         }
     }
 
-    private static byte[] PackBits(List<bool> bits)
-    {
-        var bytes = new byte[(bits.Count + 7) / 8];
-        for (var i = 0; i < bits.Count; i++)
-        {
-            if (bits[i])
-            {
-                bytes[i >> 3] |= (byte)(1 << (i & 7));
-            }
-        }
-
-        return bytes;
-    }
-
-    private readonly record struct FieldPayloadData(byte[] Bytes, int BitCount);
-
-    private static FieldPayloadData BuildClassNetCachePayload(
+    private static BitWriter BuildClassNetCachePayload(
         uint handle,
         int functionCount,
         int bitCount,
         byte[] data,
         int? dataBitCount = null)
     {
-        var bits = new List<bool>();
-        WriteSerializedInt(bits, handle, Math.Max(functionCount, 2));
-        WriteIntPacked(bits, (uint)bitCount);
-        WriteBits(bits, data, dataBitCount ?? bitCount);
-        return new FieldPayloadData(PackBits(bits), bits.Count);
-    }
-
-    private static void WriteSerializedInt(List<bool> bits, uint value, int maxValue)
-    {
-        var valueBitCount = System.Numerics.BitOperations.Log2((uint)maxValue);
-        for (var bit = 0; bit < valueBitCount; bit++)
-        {
-            bits.Add((value & (1u << bit)) != 0);
-        }
-
-        var mask = 1u << valueBitCount;
-        if (value + mask < maxValue)
-        {
-            bits.Add((value & mask) != 0);
-        }
+        var bits = new BitWriter();
+        bits.WriteSerializedInt(handle, Math.Max(functionCount, 2));
+        bits.WriteIntPacked((uint)bitCount);
+        bits.WriteBits(data, dataBitCount ?? bitCount);
+        return bits;
     }
 
     private sealed class SkipRpcDecoder : IRpcDecoder
@@ -532,22 +483,5 @@ public class FieldPayloadParserTests
         protected override void Configure()
         {
         }
-    }
-
-    private static byte[] EncodeIntPacked(uint value)
-    {
-        using var ms = new MemoryStream();
-        do
-        {
-            var byteVal = (byte)((value & 0x7F) << 1);
-            value >>= 7;
-            if (value != 0)
-            {
-                byteVal |= 1;
-            }
-            ms.WriteByte(byteVal);
-        } while (value != 0);
-
-        return ms.ToArray();
     }
 }

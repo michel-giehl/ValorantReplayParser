@@ -8,7 +8,7 @@ namespace Replay.Encoding.PayloadEncryption;
 
 internal static class ValorantSeededTransformHelpers
 {
-    internal const ulong Multiplier = 0x2545f4914f6cdd1dUL;
+    private const ulong Multiplier = 0x2545f4914f6cdd1dUL;
 
     internal static int GetOutputByteCount(int bitCount)
     {
@@ -50,7 +50,7 @@ internal static class ValorantSeededTransformHelpers
         return bitCount;
     }
 
-    internal static void AdvanceTransformState(ref uint state, ref ulong prngA, ref ulong prngB, out byte streamByte)
+    internal static void AdvanceTransformState(ref uint state, ref ulong prngA, ref ulong prngB)
     {
         unchecked
         {
@@ -59,21 +59,10 @@ internal static class ValorantSeededTransformHelpers
             prngA = RotateRight(prngA, 9) ^ (prngB << 14) ^ prngB;
             prngB = RotateLeft(prngB, 36);
             state = (uint)(sum >> 32);
-            streamByte = (byte)state;
         }
     }
 
-    internal static ulong InitialPrngA(uint seed, uint seedAddend, int seedOffset)
-    {
-        unchecked
-        {
-            var seedPlus = seed + seedAddend;
-            var mixed = ((seedPlus >> 15) ^ seedPlus) >> 12 ^ ((seed + (uint)seedOffset) << 25) ^ seedPlus;
-            return mixed * Multiplier;
-        }
-    }
-
-    internal static ulong InitialPrngB(uint seed)
+    internal static ulong InitialPrng(uint seed)
     {
         unchecked
         {

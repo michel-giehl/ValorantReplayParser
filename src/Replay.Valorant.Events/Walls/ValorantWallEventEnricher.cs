@@ -1,23 +1,28 @@
+using Replay.Models.Descriptors;
 using Replay.Models.Events;
 using Replay.Models.Unreal;
-using Replay.Valorant.Descriptors.Agents;
-using Replay.Valorant.GameState;
 using Replay.Valorant.Walls.Descriptors;
 
 namespace Replay.Valorant.Events.Walls;
 
 internal sealed class ValorantWallEventEnricher : IReplayEventSink
 {
+    private static readonly SpawnClassMap<string> WallActors = new(
+        (WallPaths.SageWall, WallPaths.SageWall),
+        (WallPaths.SageSegment, WallPaths.SageSegment),
+        (WallPaths.VyseTrap, WallPaths.VyseTrap),
+        (WallPaths.VyseWall, WallPaths.VyseWall));
+
     private readonly IReplayEventSink _inner;
     private readonly Dictionary<uint, WallState> _walls = [];
     private readonly Dictionary<uint, SegmentState> _segments = [];
     private readonly Dictionary<uint, ActiveVyseWallState> _activeVyseWalls = [];
-    private readonly Dictionary<uint, uint> _playerStateByCharacter = [];
-    private readonly Dictionary<uint, PlayerIdentity> _playersByState = [];
+    private readonly PlayerIdentityTracker _players;
 
-    public ValorantWallEventEnricher(IReplayEventSink inner)
+    public ValorantWallEventEnricher(IReplayEventSink inner, PlayerIdentityTracker players)
     {
         _inner = inner;
+        _players = players;
     }
 
     public void Emit(ReplayEvent replayEvent)
@@ -51,22 +56,25 @@ internal sealed class ValorantWallEventEnricher : IReplayEventSink
 
     private void TrackSpawn(ActorSpawned spawned)
     {
-        if (Matches(spawned, WallPaths.SageWall, "Default__GameObject_Thorne_E_Wall_Fortifying_C"))
+        if (!WallActors.TryResolve(spawned, out var wallActor))
         {
-            _walls[spawned.ActorNetGuid] = new WallState(spawned, ValorantWallKind.SageBarrierOrb);
+            return;
         }
-        else if (Matches(spawned, WallPaths.SageSegment,
-                     "Default__GameObject_Thorne_E_Wall_Segment_Fortifying_C"))
+
+        switch (wallActor)
         {
-            _segments[spawned.ActorNetGuid] = new SegmentState(spawned);
-        }
-        else if (Matches(spawned, WallPaths.VyseTrap, "Default__GameObject_Nox_WallTrap_C"))
-        {
-            _walls[spawned.ActorNetGuid] = new WallState(spawned, ValorantWallKind.VyseShear);
-        }
-        else if (Matches(spawned, WallPaths.VyseWall, "Default__GameObject_Nox_Wall_C"))
-        {
-            _activeVyseWalls[spawned.ActorNetGuid] = new ActiveVyseWallState(spawned);
+            case WallPaths.SageWall:
+                _walls[spawned.ActorNetGuid] = new WallState(spawned, ValorantWallKind.SageBarrierOrb);
+                break;
+            case WallPaths.SageSegment:
+                _segments[spawned.ActorNetGuid] = new SegmentState(spawned);
+                break;
+            case WallPaths.VyseTrap:
+                _walls[spawned.ActorNetGuid] = new WallState(spawned, ValorantWallKind.VyseShear);
+                break;
+            case WallPaths.VyseWall:
+                _activeVyseWalls[spawned.ActorNetGuid] = new ActiveVyseWallState(spawned);
+                break;
         }
     }
 
@@ -90,38 +98,27 @@ internal sealed class ValorantWallEventEnricher : IReplayEventSink
             case SageWallSegmentDescriptor segment:
                 TrackSageSegment(exportGroup, segment);
                 break;
-            case GenericAgentDescriptor agent:
-                if (agent.HasDecoded(nameof(GenericAgentDescriptor.PlayerState)) && agent.PlayerState.NetGuid != 0)
-                {
-                    SetCharacterPlayerState(exportGroup.ActorNetGuid, agent.PlayerState.NetGuid);
-                }
-                break;
-            case BombPlayerStateDescriptor playerState:
-                TrackPlayerState(exportGroup.ActorNetGuid, playerState);
-                break;
         }
     }
 
-    private void TrackOwnedWall(uint actorNetGuid, IWallOwnedActor descriptor)
+    private void TrackOwnedWall(uint actorNetGuid, ExportGroupDescriptor descriptor)
     {
         if (!_walls.TryGetValue(actorNetGuid, out var wall))
         {
             return;
         }
 
-        wall.OwnerNetGuid = descriptor.Owner?.NetGuid ?? wall.OwnerNetGuid;
-        wall.CasterCharacterNetGuid = descriptor.Instigator?.NetGuid ?? wall.CasterCharacterNetGuid;
+        wall.CasterCharacterNetGuid = ActorOwnerReferences.Read(descriptor).Instigator ?? wall.CasterCharacterNetGuid;
     }
 
-    private void TrackActiveVyseWall(uint actorNetGuid, IWallOwnedActor descriptor)
+    private void TrackActiveVyseWall(uint actorNetGuid, VyseWallDescriptor descriptor)
     {
         if (!_activeVyseWalls.TryGetValue(actorNetGuid, out var active))
         {
             return;
         }
 
-        active.WallActorNetGuid = descriptor.Owner?.NetGuid ?? active.WallActorNetGuid;
-        active.CasterCharacterNetGuid = descriptor.Instigator?.NetGuid ?? active.CasterCharacterNetGuid;
+        active.WallActorNetGuid = ActorOwnerReferences.Read(descriptor).Owner ?? active.WallActorNetGuid;
         if (active.WallActorNetGuid is { } wallActor && _walls.TryGetValue(wallActor, out var wall))
         {
             wall.ActiveWallActorNetGuid = actorNetGuid;
@@ -135,8 +132,7 @@ internal sealed class ValorantWallEventEnricher : IReplayEventSink
             return;
         }
 
-        if (descriptor.HasDecoded(nameof(SageWallSegmentDescriptor.Owner)) && descriptor.Owner?.NetGuid is { } owner &&
-            _walls.TryGetValue(owner, out var wall))
+        if (ActorOwnerReferences.Read(descriptor).Owner is { } owner && _walls.TryGetValue(owner, out var wall))
         {
             segment.WallActorNetGuid = owner;
             if (!segment.SpawnEmitted)
@@ -203,15 +199,15 @@ internal sealed class ValorantWallEventEnricher : IReplayEventSink
         }
 
         wall.PlacementEmitted = true;
-        var playerState = GetPlayerState(wall.CasterCharacterNetGuid);
+        var caster = _players.GetPlayer(wall.CasterCharacterNetGuid);
         _inner.Emit(new ValorantWallPlaced(
             rpc.TimeSeconds,
             rpc.PacketId,
             wall.Spawn.ActorNetGuid,
             wall.Kind,
             wall.CasterCharacterNetGuid,
-            playerState,
-            GetSubject(playerState),
+            caster.PlayerStateNetGuid,
+            caster.Subject,
             wall.Spawn.Location,
             wall.Spawn.Rotation,
             wall.WallStart,
@@ -252,7 +248,7 @@ internal sealed class ValorantWallEventEnricher : IReplayEventSink
 
         active.ActivationEmitted = true;
         active.ActivationTimeSeconds = timeSeconds;
-        var triggerPlayerState = GetPlayerState(active.TriggerCharacterNetGuid);
+        var trigger = _players.GetPlayer(active.TriggerCharacterNetGuid);
         _inner.Emit(new ValorantWallActivated(
             timeSeconds,
             packetId,
@@ -265,8 +261,8 @@ internal sealed class ValorantWallEventEnricher : IReplayEventSink
             active.WallEnd,
             active.ImpactNormal,
             active.TriggerCharacterNetGuid,
-            triggerPlayerState,
-            GetSubject(triggerPlayerState),
+            trigger.PlayerStateNetGuid,
+            trigger.Subject,
             ValorantWallActivationEvidence.VyseDynamicCollisionEnabled));
     }
 
@@ -325,15 +321,15 @@ internal sealed class ValorantWallEventEnricher : IReplayEventSink
         }
 
         wall.PlacementEmitted = true;
-        var playerState = GetPlayerState(wall.CasterCharacterNetGuid);
+        var caster = _players.GetPlayer(wall.CasterCharacterNetGuid);
         _inner.Emit(new ValorantWallPlaced(
             wall.Spawn.TimeSeconds,
             wall.Spawn.PacketId,
             wall.Spawn.ActorNetGuid,
             wall.Kind,
             wall.CasterCharacterNetGuid,
-            playerState,
-            GetSubject(playerState),
+            caster.PlayerStateNetGuid,
+            caster.Subject,
             wall.Spawn.Location,
             wall.Spawn.Rotation,
             null,
@@ -409,77 +405,18 @@ internal sealed class ValorantWallEventEnricher : IReplayEventSink
 
         var candidate = _walls.Values
             .Where(wall => wall.Kind == ValorantWallKind.VyseShear && wall.ActiveWallActorNetGuid is null)
-            .OrderBy(wall => DistanceSquared(wall.WallStart, start) + DistanceSquared(wall.WallEnd, end))
+            .OrderBy(wall => EndpointError(wall, start, end))
             .FirstOrDefault();
-        return candidate is not null &&
-               DistanceSquared(candidate.WallStart, start) + DistanceSquared(candidate.WallEnd, end) <= 1
-            ? candidate
-            : null;
+        return candidate is not null && EndpointError(candidate, start, end) <= 1 ? candidate : null;
     }
 
-    private void TrackPlayerState(uint playerStateNetGuid, BombPlayerStateDescriptor playerState)
-    {
-        if (!_playersByState.TryGetValue(playerStateNetGuid, out var identity))
-        {
-            identity = new PlayerIdentity();
-            _playersByState.Add(playerStateNetGuid, identity);
-        }
-
-        if (playerState.HasDecoded(nameof(BombPlayerStateDescriptor.Subject)))
-        {
-            identity.Subject = playerState.Subject;
-        }
-
-        if (playerState.HasDecoded(nameof(BombPlayerStateDescriptor.PossessedCharacter)))
-        {
-            SetCharacterPlayerState(playerState.PossessedCharacter.NetGuid, playerStateNetGuid);
-        }
-        else if (playerState.HasDecoded(nameof(BombPlayerStateDescriptor.SpawnedCharacter)))
-        {
-            SetCharacterPlayerState(playerState.SpawnedCharacter.NetGuid, playerStateNetGuid);
-        }
-    }
-
-    private void SetCharacterPlayerState(uint characterNetGuid, uint playerStateNetGuid)
-    {
-        if (characterNetGuid != 0 && playerStateNetGuid != 0)
-        {
-            _playerStateByCharacter[characterNetGuid] = playerStateNetGuid;
-        }
-    }
-
-    private uint? GetPlayerState(uint? characterNetGuid) =>
-        characterNetGuid is { } character && _playerStateByCharacter.TryGetValue(character, out var playerState)
-            ? playerState
-            : null;
-
-    private string? GetSubject(uint? playerStateNetGuid) =>
-        playerStateNetGuid is { } playerState && _playersByState.TryGetValue(playerState, out var identity)
-            ? identity.Subject
-            : null;
-
-    private static bool Matches(ActorSpawned spawned, string path, string archetype) =>
-        spawned.ArchetypePath == path || spawned.ArchetypePath == archetype ||
-        spawned.ReplicationClassPath == path || spawned.ActorPath == path;
-
-    private static double DistanceSquared(FVector? left, FVector? right)
-    {
-        if (left is not { } a || right is not { } b)
-        {
-            return double.MaxValue / 4;
-        }
-
-        var x = a.X - b.X;
-        var y = a.Y - b.Y;
-        var z = a.Z - b.Z;
-        return x * x + y * y + z * z;
-    }
+    private static double EndpointError(WallState wall, FVector? start, FVector? end) =>
+        FVectorDistance.Squared(wall.WallStart, start) + FVectorDistance.Squared(wall.WallEnd, end);
 
     private sealed class WallState(ActorSpawned spawn, ValorantWallKind kind)
     {
         public ActorSpawned Spawn { get; } = spawn;
         public ValorantWallKind Kind { get; } = kind;
-        public uint? OwnerNetGuid { get; set; }
         public uint? CasterCharacterNetGuid { get; set; }
         public FVector? WallStart { get; set; }
         public FVector? WallEnd { get; set; }
@@ -504,17 +441,11 @@ internal sealed class ValorantWallEventEnricher : IReplayEventSink
     {
         public ActorSpawned Spawn { get; } = spawn;
         public uint? WallActorNetGuid { get; set; }
-        public uint? CasterCharacterNetGuid { get; set; }
         public FVector? WallStart { get; set; }
         public FVector? WallEnd { get; set; }
         public FVector? ImpactNormal { get; set; }
         public uint? TriggerCharacterNetGuid { get; set; }
         public float? ActivationTimeSeconds { get; set; }
         public bool ActivationEmitted { get; set; }
-    }
-
-    private sealed class PlayerIdentity
-    {
-        public string? Subject { get; set; }
     }
 }

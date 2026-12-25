@@ -1,6 +1,5 @@
 using Replay.Encoding.Archives;
 using Replay.Models.Descriptors;
-using Replay.Models.Diagnostics;
 using Replay.Models.Unreal;
 using Replay.Unreal.Parsing;
 using Replay.Valorant.Descriptors;
@@ -70,44 +69,6 @@ public sealed record RegionalDamageInteractionUpdate(
     bool? IsKill,
     uint? DestroyedArmor);
 
-internal sealed class CompatibleCombatRoundReportsDecoder : IFieldDecoder
-{
-    private readonly CombatRoundReportsDecoder _decoder = new();
-    private readonly IFieldDecoder _fallback =
-        ValorantPayloadDecoders.CapturedPayload("TArray<FRoundReports>");
-
-    public DecodedFieldValue Decode(ref FieldDecodeContext context, FBitArchive archive)
-    {
-        string? fallbackReason;
-        using (var checkpoint = archive.CreateCheckpoint())
-        {
-            try
-            {
-                var value = _decoder.Decode(ref context, archive);
-                checkpoint.Commit();
-                return value;
-            }
-            catch (ArchiveReadException exception)
-            {
-                fallbackReason = exception.Message;
-            }
-            catch (OverflowException exception)
-            {
-                fallbackReason = exception.Message;
-            }
-        }
-        context.Diagnostics?.Add(new ReplayDiagnostic(
-            ReplayDiagnosticCode.RawPayloadFallback,
-            $"Field '{context.FieldName}' fell back to raw payload: {fallbackReason}",
-            context.CurrentPacketId,
-            context.ChannelIndex,
-            context.CurrentTimeSeconds,
-            context.ExportGroupPath,
-            context.FieldName));
-        return _fallback.Decode(ref context, archive);
-    }
-}
-
 public sealed record CombatTimestamp(uint? HudConfig, float? StateRemainingTime, float? GameTime, byte? GamePhase);
 
 /// <summary>Combat report handles that move between releases; handles up to DealtIteractions' DamageType are shared.</summary>
@@ -119,11 +80,6 @@ internal readonly record struct CombatReportHandles(
 {
     public const int DealtInteractions = 26;
 
-    public static CombatReportHandles Release1309 { get; } = new(false, 61, 96, 98);
-
-    /// <summary>13.10 added DamageIcon after DamageType in every combat interaction, shifting every later handle.</summary>
-    public static CombatReportHandles Release1310 { get; } = new(true, 62, 98, 100);
-
     /// <summary>Handle of the RegionalDamageInteractions array of the combat interactions at <paramref name="interactionsHandle"/>.</summary>
     public int RegionsOf(int interactionsHandle) => interactionsHandle + (HasDamageIcon ? 19 : 18);
 }
@@ -133,7 +89,7 @@ public sealed class CombatRoundReportsDecoder : IFieldDecoder
     private readonly CombatReportHandles _handles;
 
     public CombatRoundReportsDecoder()
-        : this(CombatReportHandles.Release1309)
+        : this(ReleaseLayouts.CombatReports.Baseline)
     {
     }
 
@@ -164,9 +120,10 @@ public sealed class CombatRoundReportsDecoder : IFieldDecoder
         }
     }
 
-    private const int MaxItems = 256;
-    private const int MaxFields = 128;
-    private const int MaxFieldPayloadBits = 256 * 1024;
+    private static readonly RepLayoutArrayLimits Limits = new(
+        "Combat report", MaxElements: 256, MaxFieldsPerElement: 128, MaxFieldBits: 256 * 1024);
+
+    private delegate T ElementReader<out T>(int index, ref RepLayoutArrayReader array);
 
     public DecodedFieldValue Decode(ref FieldDecodeContext context, FBitArchive archive)
     {
@@ -175,11 +132,11 @@ public sealed class CombatRoundReportsDecoder : IFieldDecoder
         return DecodedFieldValue.FromObject(reports);
     }
 
-    private CombatRoundReportUpdate ReadRound(int index, FBitArchive archive)
+    private CombatRoundReportUpdate ReadRound(int index, ref RepLayoutArrayReader array)
     {
         int? roundNumber = null;
         CombatReportArrayUpdate<CharacterCombatReportUpdate>? reports = null;
-        ReadFields(archive, (handle, field) =>
+        ReadFields(ref array, (handle, field) =>
         {
             if (handle == 3) roundNumber = ReadInt32(field);
             if (handle == 4) reports = ReadArray(field, ReadCharacterReport);
@@ -187,7 +144,7 @@ public sealed class CombatRoundReportsDecoder : IFieldDecoder
         return new CombatRoundReportUpdate(index, roundNumber, reports);
     }
 
-    private CharacterCombatReportUpdate ReadCharacterReport(int index, FBitArchive archive)
+    private CharacterCombatReportUpdate ReadCharacterReport(int index, ref RepLayoutArrayReader array)
     {
         int? roundNumber = null;
         CombatReportArrayUpdate<ParticipantInteractionUpdate>? interactions = null;
@@ -198,7 +155,7 @@ public sealed class CombatRoundReportsDecoder : IFieldDecoder
         var interactionTime = new TimestampState(6);
         var respawnTime = new TimestampState(resurrectorHandle + 1);
         var deathTime = new TimestampState(resurrectorHandle + 7);
-        ReadFields(archive, (handle, field) =>
+        ReadFields(ref array, (handle, field) =>
         {
             if (handle == 5) roundNumber = ReadInt32(field);
             if (handle == 10) interactions = ReadArray(field, ReadParticipant);
@@ -216,10 +173,10 @@ public sealed class CombatRoundReportsDecoder : IFieldDecoder
         };
     }
 
-    private ParticipantInteractionUpdate ReadParticipant(int index, FBitArchive archive)
+    private ParticipantInteractionUpdate ReadParticipant(int index, ref RepLayoutArrayReader array)
     {
         var state = new ParticipantState(index, this);
-        ReadFields(archive, state.Read);
+        ReadFields(ref array, state.Read);
         return state.Build();
     }
 
@@ -228,14 +185,14 @@ public sealed class CombatRoundReportsDecoder : IFieldDecoder
         int interactionsHandle)
     {
         var regionsHandle = _handles.RegionsOf(interactionsHandle);
-        return ReadArray(archive, (index, item) =>
+        return ReadArray(archive, (index, ref item) =>
         {
             uint? damageType = null;
             uint? damageIcon = null;
             CombatReportArrayUpdate<RegionalDamageInteractionUpdate>? regions = null;
             var start = new TimestampState(interactionsHandle + 1);
             var end = new TimestampState(interactionsHandle + 5);
-            ReadFields(item, (handle, field) =>
+            ReadFields(ref item, (handle, field) =>
             {
                 if (handle == interactionsHandle + 9) damageType = ReadNetGuid(field);
                 if (_handles.HasDamageIcon && handle == interactionsHandle + 10) damageIcon = ReadNetGuid(field);
@@ -255,7 +212,7 @@ public sealed class CombatRoundReportsDecoder : IFieldDecoder
         FBitArchive archive,
         int regionHandle)
     {
-        return ReadArray(archive, (index, item) =>
+        return ReadArray(archive, (index, ref item) =>
         {
             byte? region = null;
             int? hits = null;
@@ -263,7 +220,7 @@ public sealed class CombatRoundReportsDecoder : IFieldDecoder
             bool? wallPen = null;
             bool? kill = null;
             uint? armor = null;
-            ReadFields(item, (handle, field) =>
+            ReadFields(ref item, (handle, field) =>
             {
                 switch (handle - regionHandle)
                 {
@@ -280,54 +237,24 @@ public sealed class CombatRoundReportsDecoder : IFieldDecoder
         });
     }
 
-    private static CombatReportArrayUpdate<T> ReadArray<T>(FBitArchive archive, Func<int, FBitArchive, T> readItem)
+    private static CombatReportArrayUpdate<T> ReadArray<T>(FBitArchive archive, ElementReader<T> readElement)
     {
-        var declaredCount = ReadCount(archive);
+        var array = new RepLayoutArrayReader(archive, Limits);
         var updates = new List<T>();
-        while (ReadIndex(archive, declaredCount) is { } index)
+        while (array.TryReadElement(out var index))
         {
-            updates.Add(readItem(index, archive));
+            updates.Add(readElement(index, ref array));
         }
-        return new CombatReportArrayUpdate<T>(declaredCount, updates.ToArray());
+        return new CombatReportArrayUpdate<T>(array.Count, updates.ToArray());
     }
 
-    private static void ReadFields(FBitArchive archive, Action<int, FBitArchive> readField)
+    private static void ReadFields(ref RepLayoutArrayReader array, Action<int, FBitArchive> readField)
     {
-        for (var count = 0; count < MaxFields; count++)
+        while (array.TryReadField(out var handle, out var field))
         {
-            var encodedHandle = archive.ReadIntPacked();
-            if (encodedHandle == 0) return;
-            using var field = ReadFieldPayload(archive);
-            readField(checked((int)encodedHandle - 1), field);
-            field.EnsureFullyConsumed($"Combat report field {encodedHandle - 1}");
+            readField(checked((int)handle), field);
+            field.EnsureFullyConsumed($"Combat report field {handle}");
         }
-        throw InvalidCount(archive, MaxFields, "Combat report contains too many fields.");
-    }
-
-    private static FBitArchive ReadFieldPayload(FBitArchive archive)
-    {
-        var bitCount = archive.ReadIntPacked();
-        if (bitCount <= MaxFieldPayloadBits && bitCount <= archive.BitsRemaining)
-        {
-            return archive.ReadSubArchive(checked((int)bitCount));
-        }
-        throw InvalidCount(archive, bitCount, "Invalid combat report field bit count.");
-    }
-
-    private static int ReadCount(FBitArchive archive)
-    {
-        var count = archive.ReadIntPacked();
-        if (count <= MaxItems) return checked((int)count);
-        throw InvalidCount(archive, count, "Combat report array is too large.");
-    }
-
-    private static int? ReadIndex(FBitArchive archive, int declaredCount)
-    {
-        var encodedIndex = archive.ReadIntPacked();
-        if (encodedIndex == 0) return null;
-        var index = checked((int)encodedIndex - 1);
-        if (index < declaredCount) return index;
-        throw InvalidCount(archive, encodedIndex, "Combat report update index exceeds array size.");
     }
 
     private static int ReadInt32(FBitArchive archive) => archive.ReadInt32();
@@ -361,18 +288,6 @@ public sealed class CombatRoundReportsDecoder : IFieldDecoder
         public CombatTimestamp? Build() => _hud.HasValue || _remaining.HasValue || _time.HasValue || _phase.HasValue
             ? new(_hud, _remaining, _time, _phase) : null;
     }
-
-    private static ArchiveReadException InvalidCount(
-        FBitArchive archive,
-        long requested,
-        string message) =>
-        new(
-            ArchiveErrorCode.InvalidCount,
-            nameof(CombatRoundReportsDecoder),
-            archive.Position,
-            archive.Length,
-            requested,
-            message);
 
     private sealed class ParticipantState(int index, CombatRoundReportsDecoder decoder)
     {

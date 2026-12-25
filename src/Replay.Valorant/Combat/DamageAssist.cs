@@ -7,6 +7,9 @@ namespace Replay.Valorant.Combat;
 
 public sealed class DamageAssist : ExportGroupDescriptor<DamageAssist>
 {
+    /// <summary>Handles one element occupies; its fifth leaf is not decoded.</summary>
+    internal const uint LeafCount = 5;
+
     private readonly uint _firstHandle = 35;
     public DamageAssist() { }
     public DamageAssist(uint firstHandle) => _firstHandle = firstHandle;

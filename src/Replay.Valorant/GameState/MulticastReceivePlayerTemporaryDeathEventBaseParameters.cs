@@ -8,12 +8,12 @@ namespace Replay.Valorant.GameState;
 public sealed class MulticastReceivePlayerTemporaryDeathEventBaseParameters : DamageParameters<MulticastReceivePlayerTemporaryDeathEventBaseParameters>
 {
     public MulticastReceivePlayerTemporaryDeathEventBaseParameters()
-        : this(hasKillCreditPlayerState: true)
+        : this(DamageResponseLayout.Default)
     {
     }
 
-    public MulticastReceivePlayerTemporaryDeathEventBaseParameters(bool hasKillCreditPlayerState, bool hasDamageIcon = false)
-        : base(hasKillCreditPlayerState, hasDamageIcon)
+    internal MulticastReceivePlayerTemporaryDeathEventBaseParameters(DamageResponseLayout layout)
+        : base(layout)
     {
     }
 
@@ -28,8 +28,8 @@ public sealed class MulticastReceivePlayerTemporaryDeathEventBaseParameters : Da
     {
         AddPropertyHandle(0, x => x.DamagerPlayer).ObjectNetGuid();
         AddPropertyHandle(1, x => x.DownedPlayer).ObjectNetGuid();
-        AddSharedFields(2);
-        AddPropertyHandle(LayoutHandle(28, 2), "EquippableUsed", x => x.TemporaryDeathEquippableUsed).ObjectNetGuid();
-        AddPropertyHandle(LayoutHandle(29, 2), "bRecoversInstantly", x => x.RecoversInstantly).Bool();
+        var handle = AddDamageResponse(2);
+        AddPropertyHandle(handle++, "EquippableUsed", x => x.TemporaryDeathEquippableUsed).ObjectNetGuid();
+        AddPropertyHandle(handle, "bRecoversInstantly", x => x.RecoversInstantly).Bool();
     }
 }

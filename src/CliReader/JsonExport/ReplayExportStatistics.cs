@@ -1,5 +1,7 @@
 using Replay.Models.Descriptors;
 using Replay.Models.Events;
+using Replay.Valorant.Events;
+using Replay.Valorant.Events.Movement;
 
 namespace CliReader.JsonExport;
 
@@ -8,43 +10,35 @@ internal sealed class ReplayExportStatistics
     private readonly Dictionary<(string Path, ExportGroupKind Kind, bool WasDecoded), FilteredExportGroupSummary>
         _filteredExportGroups = [];
 
-    public int ActorSpawnedCount { get; internal set; }
-    public int ActorClosedCount { get; internal set; }
-    public int ExportGroupCount { get; internal set; }
+    private readonly Dictionary<Type, int> _events = ExportedEventTypes.ToDictionary(type => type, _ => 0);
+
+    /// <summary>Every event of the parser and its enrichers, except the two the events file leaves out.</summary>
+    public static IReadOnlyList<Type> ExportedEventTypes { get; } =
+        new[] { typeof(ReplayEvent).Assembly, typeof(ValorantEventEnricher).Assembly }
+            .SelectMany(assembly => assembly.GetExportedTypes())
+            .Where(type => type.IsSubclassOf(typeof(ReplayEvent)) &&
+                type != typeof(NetGuidExported) && type != typeof(RemoteCharacterMovementReceived))
+            .ToArray();
+
     public int FilteredExportGroupCount { get; private set; }
     public int UndecodedExportGroupCount { get; private set; }
     public int EmptyDecodedExportGroupCount { get; private set; }
-    public int RpcCount { get; internal set; }
-    public int ValorantShotReceivedCount { get; internal set; }
-    public int ValorantFootstepReceivedCount { get; internal set; }
-    public int ValorantFlashCastCount { get; internal set; }
-    public int ValorantFlashPathUpdatedCount { get; internal set; }
-    public int ValorantFlashExplodedCount { get; internal set; }
-    public int ValorantFlashPlayerHitCount { get; internal set; }
-    public int ValorantNearsightCastCount { get; internal set; }
-    public int ValorantNearsightPathUpdatedCount { get; internal set; }
-    public int ValorantNearsightActivatedCount { get; internal set; }
-    public int ValorantNearsightPlayerHitCount { get; internal set; }
-    public int ValorantNearsightPlayerEffectEndedCount { get; internal set; }
-    public int ValorantWallPlacedCount { get; internal set; }
-    public int ValorantWallSegmentSpawnedCount { get; internal set; }
-    public int ValorantWallActivatedCount { get; internal set; }
-    public int ValorantWallSegmentDestroyedCount { get; internal set; }
-    public int ValorantWallDestroyedCount { get; internal set; }
     public int MovementCount { get; internal set; }
 
-    public int EventCount =>
-        ActorSpawnedCount + ActorClosedCount + ExportGroupCount + RpcCount + ValorantShotReceivedCount +
-        ValorantFootstepReceivedCount +
-        ValorantFlashCastCount + ValorantFlashPathUpdatedCount + ValorantFlashExplodedCount +
-        ValorantFlashPlayerHitCount + ValorantNearsightCastCount + ValorantNearsightPathUpdatedCount +
-        ValorantNearsightActivatedCount + ValorantNearsightPlayerHitCount +
-        ValorantNearsightPlayerEffectEndedCount + ValorantWallPlacedCount +
-        ValorantWallSegmentSpawnedCount + ValorantWallActivatedCount +
-        ValorantWallSegmentDestroyedCount + ValorantWallDestroyedCount;
+    /// <summary>Lines in the events file. Movement is counted separately.</summary>
+    public int EventCount => _events.Values.Sum();
+
+    /// <summary>Every event type the events file can hold, in name order, with how many it holds.</summary>
+    public IEnumerable<(string TypeName, int Count)> EventCounts => _events
+        .Select(entry => (TypeName: ReplayEventJsonWriter.TypeName(entry.Key), entry.Value))
+        .OrderBy(entry => entry.TypeName, StringComparer.Ordinal);
 
     public IReadOnlyCollection<FilteredExportGroupSummary> FilteredExportGroups =>
         _filteredExportGroups.Values;
+
+    public int CountOf<TEvent>() where TEvent : ReplayEvent => _events[typeof(TEvent)];
+
+    public void RecordEvent(ReplayEvent replayEvent) => _events[replayEvent.GetType()]++;
 
     public void RecordFilteredExportGroup(ExportGroupReceived exportGroup)
     {

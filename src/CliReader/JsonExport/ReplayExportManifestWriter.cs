@@ -6,7 +6,7 @@ namespace CliReader.JsonExport;
 
 internal sealed class ReplayExportManifestWriter
 {
-    private const int SchemaVersion = 9;
+    private const int SchemaVersion = 10;
 
     public void Write(
         string outputDirectory,
@@ -140,28 +140,11 @@ internal sealed class ReplayExportManifestWriter
         writer.WriteStartObject("counts");
         writer.WriteNumber("movement", statistics.MovementCount);
         writer.WriteNumber("events", statistics.EventCount);
-        writer.WriteNumber("actor_spawned", statistics.ActorSpawnedCount);
-        writer.WriteNumber("actor_closed", statistics.ActorClosedCount);
-        writer.WriteNumber("export_group_received", statistics.ExportGroupCount);
-        writer.WriteNumber("rpc_received", statistics.RpcCount);
-        writer.WriteNumber("valorant_shot_received", statistics.ValorantShotReceivedCount);
-        writer.WriteNumber("valorant_footstep_received", statistics.ValorantFootstepReceivedCount);
-        writer.WriteNumber("valorant_flash_cast", statistics.ValorantFlashCastCount);
-        writer.WriteNumber("valorant_flash_path_updated", statistics.ValorantFlashPathUpdatedCount);
-        writer.WriteNumber("valorant_flash_exploded", statistics.ValorantFlashExplodedCount);
-        writer.WriteNumber("valorant_flash_player_hit", statistics.ValorantFlashPlayerHitCount);
-        writer.WriteNumber("valorant_nearsight_cast", statistics.ValorantNearsightCastCount);
-        writer.WriteNumber("valorant_nearsight_path_updated", statistics.ValorantNearsightPathUpdatedCount);
-        writer.WriteNumber("valorant_nearsight_activated", statistics.ValorantNearsightActivatedCount);
-        writer.WriteNumber("valorant_nearsight_player_hit", statistics.ValorantNearsightPlayerHitCount);
-        writer.WriteNumber(
-            "valorant_nearsight_player_effect_ended",
-            statistics.ValorantNearsightPlayerEffectEndedCount);
-        writer.WriteNumber("valorant_wall_placed", statistics.ValorantWallPlacedCount);
-        writer.WriteNumber("valorant_wall_segment_spawned", statistics.ValorantWallSegmentSpawnedCount);
-        writer.WriteNumber("valorant_wall_activated", statistics.ValorantWallActivatedCount);
-        writer.WriteNumber("valorant_wall_segment_destroyed", statistics.ValorantWallSegmentDestroyedCount);
-        writer.WriteNumber("valorant_wall_destroyed", statistics.ValorantWallDestroyedCount);
+        foreach (var (typeName, count) in statistics.EventCounts)
+        {
+            writer.WriteNumber(typeName, count);
+        }
+
         writer.WriteNumber("filtered_export_groups", statistics.FilteredExportGroupCount);
         writer.WriteNumber("undecoded_export_groups", statistics.UndecodedExportGroupCount);
         writer.WriteNumber("empty_decoded_export_groups", statistics.EmptyDecodedExportGroupCount);

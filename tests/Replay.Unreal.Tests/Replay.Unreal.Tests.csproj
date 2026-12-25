@@ -18,6 +18,7 @@
 
     <ItemGroup>
         <Using Include="NUnit.Framework"/>
+        <Using Include="Replay.Tests.Shared" />
     </ItemGroup>
 
     <ItemGroup>
@@ -30,4 +31,7 @@
     </ItemGroup>
 
     <ItemGroup><None Update="Fixtures\ViperPit\*.bin" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+    <ItemGroup>
+        <Compile Include="..\Shared\*.cs" LinkBase="Shared" />
+    </ItemGroup>
 </Project>

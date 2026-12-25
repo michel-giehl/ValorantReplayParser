@@ -17,7 +17,7 @@ public class ReplayReaderIntegrationTests
 
     [Test]
     public void ReadReplay_12_08_RecordsStats() =>
-        ReadRawPacketsRecordsStats(Replay12_08, expectedPartialErrors: 0, expectedMalformedPayloads: 0);
+        ReadRawPacketsRecordsStats(Replay12_08, expectedPartialErrors: 0);
 
     [Test]
     public void ReadMetadata_12_08_ReturnsSupportedVersionWithoutReadingReplayData()
@@ -74,15 +74,15 @@ public class ReplayReaderIntegrationTests
 
     [Test]
     public void ReadRawPackets_12_10_RecordsStats() =>
-        ReadRawPacketsRecordsStats("9f8b32c5-c243-41ec-bbbb-832582edf652.12_10.vrf", expectedPartialErrors: 0, expectedMalformedPayloads: 0);
+        ReadRawPacketsRecordsStats("9f8b32c5-c243-41ec-bbbb-832582edf652.12_10.vrf", expectedPartialErrors: 0);
 
     [Test]
     public void ReadRawPackets_12_11_RecordsStats() =>
-        ReadRawPacketsRecordsStats("5c673443-5bdc-4576-b416-aab3f62471a5.12_11.vrf", expectedPartialErrors: 0, expectedMalformedPayloads: 0);
+        ReadRawPacketsRecordsStats("5c673443-5bdc-4576-b416-aab3f62471a5.12_11.vrf", expectedPartialErrors: 0);
 
     [Test]
     public void ReadRawPackets_13_00_RecordsStats() =>
-        ReadRawPacketsRecordsStats(Replay13_00, expectedPartialErrors: 0, expectedMalformedPayloads: 0);
+        ReadRawPacketsRecordsStats(Replay13_00, expectedPartialErrors: 0);
 
     [Test]
     public void ReadRawPackets_12_11_EmitsTimedParserEvents()
@@ -162,7 +162,7 @@ public class ReplayReaderIntegrationTests
         });
     }
 
-    private static void ReadRawPacketsRecordsStats(string replayFileName, int expectedPartialErrors, int expectedMalformedPayloads)
+    private static void ReadRawPacketsRecordsStats(string replayFileName, int expectedPartialErrors)
     {
         var replayBytes = TestHelper.ReadReplayBytes(replayFileName);
         var result = ReadReplay(replayBytes);
@@ -185,8 +185,6 @@ public class ReplayReaderIntegrationTests
             Assert.That(payloadStats.PayloadBunchCount, Is.GreaterThan(0));
             Assert.That(payloadStats.ContentBlockCount, Is.GreaterThan(0));
             Assert.That(payloadStats.PartialErrorCount, Is.EqualTo(expectedPartialErrors));
-            Assert.That(payloadStats.MalformedPayloadCount, Is.EqualTo(expectedMalformedPayloads),
-                $"Exceptions={payloadStats.MalformedPayloadExceptionCount}, MustMap={payloadStats.MalformedMustBeMappedGuidCount}, ActorOpen={payloadStats.MalformedActorOpenCount}, Content={payloadStats.MalformedContentBlockCount}, Trailing={payloadStats.TrailingPayloadCount}");
         });
     }
 

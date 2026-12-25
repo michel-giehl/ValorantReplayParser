@@ -10,7 +10,7 @@ namespace Replay.Unreal.Bunches;
 /// <summary>
 /// Retains fragments for incomplete bunches and transfers completed payload ownership to the caller.
 /// </summary>
-internal sealed class PartialBunchAccumulator : IPartialBunchAccumulator
+internal sealed class PartialBunchAccumulator : IDisposable
 {
     private readonly Dictionary<uint, AccumulatorState> _fragments = [];
     private readonly PartialBunchLimits _limits;
@@ -103,6 +103,7 @@ internal sealed class PartialBunchAccumulator : IPartialBunchAccumulator
 
     /// <summary>
     /// Discards unfinished assemblies and reports them as incomplete. Call only after normal replay traversal.
+    /// <see cref="Dispose"/> stays silent, so that cleaning up after an error adds no diagnostics.
     /// </summary>
     public int FinalizePending()
     {

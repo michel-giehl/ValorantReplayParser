@@ -45,7 +45,6 @@ public sealed class DescriptorCoveragePayloadTests
         {
             Assert.That(value.HasValue, Is.True, fixture.Path);
             Assert.That(value.ObjectValue, Is.Not.InstanceOf<ValorantRawPayload>());
-            Assert.That(value.ObjectValue, Is.Not.InstanceOf<ValorantCapturedPayload>());
             Assert.That(archive.AtEnd, Is.True, $"{fixture.Path}:{fixture.Field}");
             Assert.That(payload.HasDecoded(binding.Name!), Is.True, "The typed value must reach its DTO property.");
         });

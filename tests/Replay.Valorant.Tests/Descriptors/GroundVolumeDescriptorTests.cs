@@ -1,8 +1,4 @@
-using Replay.Encoding.Archives;
-using Replay.Models.Descriptors;
 using Replay.Models.Errors;
-using Replay.Unreal.Parsing;
-using Replay.Valorant.Descriptors;
 using Replay.Valorant.Descriptors.DynamicVolume;
 
 namespace Replay.Valorant.Tests.Descriptors;
@@ -19,13 +15,9 @@ public sealed class GroundVolumeDescriptorTests
     [TestCase(8, 163659, 80, 79)]
     public void RecordedNativePayload_DecodesAllFragmentsAndConsumesEveryBit(int cast, int bits, int count, int active)
     {
-        using var archive = new BitArchiveReader(File.ReadAllBytes(Fixture(cast)).AsMemory(), bits);
-        var context = new FieldDecodeContext();
-        var result = new FieldPayloadParser().ParseRepLayoutProperties(archive, Binding(), ref context);
-        var volume = (GroundVolumeComponentDescriptor)result.Payload!;
+        var volume = Parse(cast, bits);
         Assert.Multiple(() =>
         {
-            Assert.That(archive.AtEnd, Is.True);
             Assert.That(volume.FinalCount, Is.EqualTo(count));
             Assert.That(volume.HasDecoded(nameof(volume.FragmentDelta)), Is.True);
             Assert.That(volume.FragmentDelta!.BaseKey, Is.Zero);
@@ -51,24 +43,14 @@ public sealed class GroundVolumeDescriptorTests
     [Test]
     public void TruncatedNativePayload_FailsInsteadOfPublishingPartialGeometry()
     {
-        using var archive = new BitArchiveReader(File.ReadAllBytes(Fixture(1)).AsMemory(), 147898);
-        var context = new FieldDecodeContext();
-        Assert.Throws<InvalidReplayDataException>(() => new FieldPayloadParser()
-            .ParseRepLayoutProperties(archive, Binding(), ref context));
+        Assert.Throws<InvalidReplayDataException>(() => Parse(1, 147898));
     }
 
-    private static string Fixture(int cast) => Path.Combine(TestContext.CurrentContext.TestDirectory,
-        "Fixtures", "ViperPit", $"cast-{cast}.bin");
-    private static BoundExportGroup Binding()
+    private static GroundVolumeComponentDescriptor Parse(int cast, int bits)
     {
-        var descriptor = ValorantDescriptors.CreateCatalog().ExportGroupDescriptors
-            .Single(d => d.Path == GroundVolumeComponentDescriptor.ExportPath);
-        var fields = new FieldBinding[22];
-        foreach (var f in descriptor.Fields) fields[f.Handle!.Value] = new()
-        {
-            Enabled = true, Name = f.PropertyName, TargetProperty = f.TargetProperty, Decoder = (IFieldDecoder)f.Decoder!,
-        };
-        return new() { SourceDescriptor = descriptor, FieldsByHandle = fields, Enabled = true,
-            Categories = ExportCategory.Ability, Grammar = FieldStreamGrammar.RepLayoutProperties };
+        var fixture = Path.Combine(TestContext.CurrentContext.TestDirectory,
+        "Fixtures", "ViperPit", $"cast-{cast}.bin");
+        return (GroundVolumeComponentDescriptor)CatalogDecoding.Parse(
+            CatalogDecoding.Bind(GroundVolumeComponentDescriptor.ExportPath), File.ReadAllBytes(fixture), bits);
     }
 }
