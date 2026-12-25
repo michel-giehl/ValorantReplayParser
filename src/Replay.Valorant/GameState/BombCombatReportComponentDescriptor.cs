@@ -1,8 +1,8 @@
 using Replay.Models.Descriptors;
 using Replay.Models.Net;
-using Replay.Models.Replay;
 using Replay.Models.Unreal;
 using Replay.Unreal.Parsing;
+using Replay.Valorant.Descriptors;
 
 namespace Replay.Valorant.GameState;
 
@@ -49,8 +49,7 @@ public sealed class BombCombatReportComponentDescriptor : ExportGroupDescriptor<
 
     protected override void Configure()
     {
-        var decoders = new VersionedDefinition<CombatRoundReportsDecoder>(new())
-            .From(new ReplayReleaseVersion(13, 10), new(CombatReportHandles.Release1310));
+        var decoders = ReleaseLayouts.CombatReports.Select(handles => new CombatRoundReportsDecoder(handles));
         AddProperty(x => x.Rounds).Decode(decoders);
         AddProperty(x => x.RoundNum).Int32();
         AddProperty(x => x.Reports).Decode(decoders.Select(decoder => decoder.Reports));

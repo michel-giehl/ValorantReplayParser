@@ -9,10 +9,10 @@ namespace Replay.Valorant.Combat;
 /// <summary>A sparse section-life result inside the damage RPC's RepLayout dynamic array.</summary>
 public sealed class DamageLifeChangeEvent : ExportGroupDescriptor<DamageLifeChangeEvent>
 {
-    private readonly uint _offset;
+    private readonly uint _firstHandle = 10;
     public DamageLifeChangeEvent() { }
-    public DamageLifeChangeEvent(uint offset) => _offset = offset;
-    public override object CreatePayloadInstance() => new DamageLifeChangeEvent(_offset);
+    internal DamageLifeChangeEvent(uint firstHandle) => _firstHandle = firstHandle;
+    public override object CreatePayloadInstance() => new DamageLifeChangeEvent(_firstHandle);
 
     public override string Path => "/Script/ShooterGame.LifeChangeEvent";
     public override ExportCategory Categories => ExportCategory.Gunplay;
@@ -23,10 +23,10 @@ public sealed class DamageLifeChangeEvent : ExportGroupDescriptor<DamageLifeChan
 
     protected override void Configure()
     {
-        AddPropertyHandle(10 + _offset, x => x.ChangedComponent).ObjectNetGuid();
-        AddPropertyHandle(11 + _offset, x => x.LifeResult).Float();
-        AddPropertyHandle(12 + _offset, x => x.DeltaLife).Float();
-        AddPropertyHandle(13 + _offset, "bAliveAfterChange", x => x.AliveAfterChange).Bool();
+        AddPropertyHandle(_firstHandle, x => x.ChangedComponent).ObjectNetGuid();
+        AddPropertyHandle(_firstHandle + 1, x => x.LifeResult).Float();
+        AddPropertyHandle(_firstHandle + 2, x => x.DeltaLife).Float();
+        AddPropertyHandle(_firstHandle + 3, "bAliveAfterChange", x => x.AliveAfterChange).Bool();
     }
 }
 

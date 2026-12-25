@@ -1,5 +1,6 @@
 using Replay.Models.Descriptors;
 using Replay.Models.Net;
+using Replay.Models.Replay;
 using Replay.Unreal.Parsing;
 
 namespace Replay.Valorant.Combat;
@@ -7,12 +8,12 @@ namespace Replay.Valorant.Combat;
 public sealed class MulticastNotifyDamagePointParameters : PointDamageParameters<MulticastNotifyDamagePointParameters>
 {
     public MulticastNotifyDamagePointParameters()
-        : this(hasKillCreditPlayerState: true)
+        : this(DamageResponseLayout.Default)
     {
     }
 
-    public MulticastNotifyDamagePointParameters(bool hasKillCreditPlayerState, bool hasDamageIcon = false)
-        : base(hasKillCreditPlayerState, hasDamageIcon)
+    internal MulticastNotifyDamagePointParameters(DamageResponseLayout layout)
+        : base(layout)
     {
     }
 
@@ -32,19 +33,19 @@ public sealed class MulticastNotifyDamagePointParameters : PointDamageParameters
 
     protected override void Configure()
     {
-        AddSharedFields();
-        AddPointFields();
-        AddPropertyHandle(LayoutHandle(34), x => x.AssistsList).RepLayoutDynamicArray(
-            new Replay.Models.Replay.VersionedDefinition<DamageAssist>(new(LayoutHandle(35))));
-        AddPropertyHandle(LayoutHandle(35), x => x.AssistType).EnumRemainingBits();
-        AddPropertyHandle(LayoutHandle(36), x => x.Assister, ExportCategory.Gunplay).ObjectNetGuid();
-        AddPropertyHandle(LayoutHandle(37), x => x.AssistingEquippableClass, ExportCategory.Gunplay).ObjectNetGuid();
-        AddPropertyHandle(LayoutHandle(38), x => x.AssistTag).FGameplayTag();
-        AddPropertyHandle(LayoutHandle(40), x => x.KillsForKiller, ExportCategory.Gunplay).Int32();
-        AddPropertyHandle(LayoutHandle(41), x => x.KillsForVictim, ExportCategory.Gunplay).Int32();
-        AddPropertyHandle(LayoutHandle(42), x => x.DeathAnimMontage, ExportCategory.Gunplay).ObjectNetGuid();
-        AddPropertyHandle(LayoutHandle(43), x => x.DeathMontageEffectOverride).ObjectNetGuid();
-        AddPropertyHandle(LayoutHandle(44), x => x.DeathMontageEffectOverrideContext).ObjectNetGuid();
-        AddPropertyHandle(LayoutHandle(45), "bDeathMontageEffectOverrideIsQueued", x => x.DeathMontageEffectOverrideIsQueued, ExportCategory.Gunplay).Bool();
+        var handle = AddPointFields(AddDamageResponse(0));
+        AddPropertyHandle(handle++, x => x.AssistsList).RepLayoutDynamicArray(
+            new VersionedDefinition<DamageAssist>(new(firstHandle: handle)));
+        AddPropertyHandle(handle, x => x.AssistType).EnumRemainingBits();
+        AddPropertyHandle(handle + 1, x => x.Assister, ExportCategory.Gunplay).ObjectNetGuid();
+        AddPropertyHandle(handle + 2, x => x.AssistingEquippableClass, ExportCategory.Gunplay).ObjectNetGuid();
+        AddPropertyHandle(handle + 3, x => x.AssistTag).FGameplayTag();
+        handle += DamageAssist.LeafCount;
+        AddPropertyHandle(handle++, x => x.KillsForKiller, ExportCategory.Gunplay).Int32();
+        AddPropertyHandle(handle++, x => x.KillsForVictim, ExportCategory.Gunplay).Int32();
+        AddPropertyHandle(handle++, x => x.DeathAnimMontage, ExportCategory.Gunplay).ObjectNetGuid();
+        AddPropertyHandle(handle++, x => x.DeathMontageEffectOverride).ObjectNetGuid();
+        AddPropertyHandle(handle++, x => x.DeathMontageEffectOverrideContext).ObjectNetGuid();
+        AddPropertyHandle(handle, "bDeathMontageEffectOverrideIsQueued", x => x.DeathMontageEffectOverrideIsQueued, ExportCategory.Gunplay).Bool();
     }
 }

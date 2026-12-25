@@ -119,11 +119,6 @@ internal readonly record struct CombatReportHandles(
 {
     public const int DealtInteractions = 26;
 
-    public static CombatReportHandles Release1309 { get; } = new(false, 61, 96, 98);
-
-    /// <summary>13.10 added DamageIcon after DamageType in every combat interaction, shifting every later handle.</summary>
-    public static CombatReportHandles Release1310 { get; } = new(true, 62, 98, 100);
-
     /// <summary>Handle of the RegionalDamageInteractions array of the combat interactions at <paramref name="interactionsHandle"/>.</summary>
     public int RegionsOf(int interactionsHandle) => interactionsHandle + (HasDamageIcon ? 19 : 18);
 }
@@ -133,7 +128,7 @@ public sealed class CombatRoundReportsDecoder : IFieldDecoder
     private readonly CombatReportHandles _handles;
 
     public CombatRoundReportsDecoder()
-        : this(CombatReportHandles.Release1309)
+        : this(ReleaseLayouts.CombatReports.Baseline)
     {
     }
 

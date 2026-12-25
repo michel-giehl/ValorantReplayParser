@@ -1,6 +1,4 @@
 using Replay.Models.Descriptors;
-using Replay.Models.Replay;
-using Replay.Valorant.Combat;
 using Replay.Valorant.Descriptors;
 
 namespace Replay.Valorant.GameState;
@@ -63,9 +61,8 @@ public sealed class BombGameStateClassNetCacheDescriptor : ClassNetCacheDescript
         AddFunction(
             "MulticastReceivePlayerTemporaryDeathEvent_Base",
             "/Script/ShooterGame.ShooterGameState:MulticastReceivePlayerTemporaryDeathEvent_Base",
-            new VersionedDefinition<MulticastReceivePlayerTemporaryDeathEventBaseParameters>(new(hasKillCreditPlayerState: false))
-                .From(DamageResponseLayout.KillCreditPlayerStateRelease, new())
-                .From(DamageResponseLayout.DamageIconRelease, new(hasKillCreditPlayerState: true, hasDamageIcon: true)),
+            ReleaseLayouts.DamageResponse.Select(
+                layout => new MulticastReceivePlayerTemporaryDeathEventBaseParameters(layout)),
             ExportCategory.GameState | ExportCategory.Gunplay);
     }
 
@@ -74,9 +71,8 @@ public sealed class BombGameStateClassNetCacheDescriptor : ClassNetCacheDescript
         AddFunction(
             "MulticastReceivePlayerTemporaryDeathEvent_Point",
             "/Script/ShooterGame.ShooterGameState:MulticastReceivePlayerTemporaryDeathEvent_Point",
-            new VersionedDefinition<MulticastReceivePlayerTemporaryDeathEventPointParameters>(new(hasKillCreditPlayerState: false))
-                .From(DamageResponseLayout.KillCreditPlayerStateRelease, new())
-                .From(DamageResponseLayout.DamageIconRelease, new(hasKillCreditPlayerState: true, hasDamageIcon: true)),
+            ReleaseLayouts.DamageResponse.Select(
+                layout => new MulticastReceivePlayerTemporaryDeathEventPointParameters(layout)),
             ExportCategory.GameState | ExportCategory.Gunplay);
     }
 }

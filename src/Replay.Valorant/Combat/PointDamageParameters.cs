@@ -7,8 +7,8 @@ namespace Replay.Valorant.Combat;
 
 public abstract class PointDamageParameters<T> : DamageParameters<T> where T : PointDamageParameters<T>
 {
-    protected PointDamageParameters(bool hasKillCreditPlayerState, bool hasDamageIcon = false)
-        : base(hasKillCreditPlayerState, hasDamageIcon)
+    private protected PointDamageParameters(DamageResponseLayout layout)
+        : base(layout)
     {
     }
 
@@ -21,15 +21,18 @@ public abstract class PointDamageParameters<T> : DamageParameters<T> where T : P
     public FVector? DamageImpactNormal { get; set; }
     public FVector? DamageImpactBoneRelativeLocation { get; set; }
 
-    protected void AddPointFields(uint offset = 0)
+    /// <summary>Adds the point-damage leaves in replication order, starting at <paramref name="handle"/>.</summary>
+    /// <returns>The handle that follows them.</returns>
+    private protected uint AddPointFields(uint handle)
     {
-        AddPropertyHandle(LayoutHandle(26 + offset, offset), x => x.DamagedComponent, ExportCategory.Gunplay).ObjectNetGuid();
-        AddPropertyHandle(LayoutHandle(27 + offset, offset), x => x.DamagedBone, ExportCategory.Gunplay).FName();
-        AddPropertyHandle(LayoutHandle(28 + offset, offset), "bIsWallPenetration", x => x.IsWallPenetration, ExportCategory.Gunplay).Bool();
-        AddPropertyHandle(LayoutHandle(29 + offset, offset), x => x.FalloffMultiplier, ExportCategory.Gunplay).Float();
-        AddPropertyHandle(LayoutHandle(30 + offset, offset), x => x.DamageDirection, ExportCategory.Gunplay).FVectorNetQuantizeNormal();
-        AddPropertyHandle(LayoutHandle(31 + offset, offset), x => x.DamageImpactLocation, ExportCategory.Gunplay).FVectorNetQuantize();
-        AddPropertyHandle(LayoutHandle(32 + offset, offset), x => x.DamageImpactNormal, ExportCategory.Gunplay).FVectorNetQuantizeNormal();
-        AddPropertyHandle(LayoutHandle(33 + offset, offset), x => x.DamageImpactBoneRelativeLocation, ExportCategory.Gunplay).FVectorNetQuantize();
+        AddPropertyHandle(handle++, x => x.DamagedComponent, ExportCategory.Gunplay).ObjectNetGuid();
+        AddPropertyHandle(handle++, x => x.DamagedBone, ExportCategory.Gunplay).FName();
+        AddPropertyHandle(handle++, "bIsWallPenetration", x => x.IsWallPenetration, ExportCategory.Gunplay).Bool();
+        AddPropertyHandle(handle++, x => x.FalloffMultiplier, ExportCategory.Gunplay).Float();
+        AddPropertyHandle(handle++, x => x.DamageDirection, ExportCategory.Gunplay).FVectorNetQuantizeNormal();
+        AddPropertyHandle(handle++, x => x.DamageImpactLocation, ExportCategory.Gunplay).FVectorNetQuantize();
+        AddPropertyHandle(handle++, x => x.DamageImpactNormal, ExportCategory.Gunplay).FVectorNetQuantizeNormal();
+        AddPropertyHandle(handle++, x => x.DamageImpactBoneRelativeLocation, ExportCategory.Gunplay).FVectorNetQuantize();
+        return handle;
     }
 }
