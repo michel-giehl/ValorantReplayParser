@@ -1,16 +1,11 @@
 using Replay.Models.Descriptors;
 using Replay.Models.Net;
 using Replay.Unreal.Parsing;
+using Replay.Valorant.Descriptors.Agents;
 
 namespace Replay.Valorant.Flashes.Descriptors;
 
-public interface IFlashSourcePayload
-{
-    NetObjectReference? Owner { get; }
-    NetObjectReference? Instigator { get; }
-}
-
-public sealed class SkyeFlashSourceDescriptor : ExportGroupDescriptor<SkyeFlashSourceDescriptor>, IFlashSourcePayload
+public sealed class SkyeFlashSourceDescriptor : ExportGroupDescriptor<SkyeFlashSourceDescriptor>, IAbilityActorPayload
 {
     public override string Path => FlashPaths.SkyeFlashSource;
     public override ExportCategory Categories => ExportCategory.Ability | ExportCategory.Effects;
@@ -26,7 +21,7 @@ public sealed class SkyeFlashSourceDescriptor : ExportGroupDescriptor<SkyeFlashS
     }
 }
 
-public sealed class VyseFlashSourceDescriptor : ExportGroupDescriptor<VyseFlashSourceDescriptor>, IFlashSourcePayload
+public sealed class VyseFlashSourceDescriptor : ExportGroupDescriptor<VyseFlashSourceDescriptor>, IAbilityActorPayload
 {
     public override string Path => FlashPaths.VyseFlashTrap;
     public override ExportCategory Categories => ExportCategory.Ability | ExportCategory.Effects;

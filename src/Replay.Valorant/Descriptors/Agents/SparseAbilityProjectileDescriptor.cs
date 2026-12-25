@@ -6,7 +6,8 @@ using Replay.Unreal.Parsing;
 namespace Replay.Valorant.Descriptors.Agents;
 
 /// <summary>Sparse projectile updates using the recorded movement and ownership handles 10, 11, and 13.</summary>
-public abstract class SparseAbilityProjectileDescriptor<TDescriptor> : ExportGroupDescriptor<TDescriptor>
+public abstract class SparseAbilityProjectileDescriptor<TDescriptor> : ExportGroupDescriptor<TDescriptor>,
+    IAbilityProjectilePayload
     where TDescriptor : SparseAbilityProjectileDescriptor<TDescriptor>
 {
     public override ExportCategory Categories => ExportCategory.Ability | ExportCategory.Effects;

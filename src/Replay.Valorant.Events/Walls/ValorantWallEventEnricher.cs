@@ -7,6 +7,12 @@ namespace Replay.Valorant.Events.Walls;
 
 internal sealed class ValorantWallEventEnricher : IReplayEventSink
 {
+    private static readonly SpawnClassMap<string> WallActors = new(
+        (WallPaths.SageWall, WallPaths.SageWall),
+        (WallPaths.SageSegment, WallPaths.SageSegment),
+        (WallPaths.VyseTrap, WallPaths.VyseTrap),
+        (WallPaths.VyseWall, WallPaths.VyseWall));
+
     private readonly IReplayEventSink _inner;
     private readonly Dictionary<uint, WallState> _walls = [];
     private readonly Dictionary<uint, SegmentState> _segments = [];
@@ -50,22 +56,25 @@ internal sealed class ValorantWallEventEnricher : IReplayEventSink
 
     private void TrackSpawn(ActorSpawned spawned)
     {
-        if (Matches(spawned, WallPaths.SageWall, "Default__GameObject_Thorne_E_Wall_Fortifying_C"))
+        if (!WallActors.TryResolve(spawned, out var wallActor))
         {
-            _walls[spawned.ActorNetGuid] = new WallState(spawned, ValorantWallKind.SageBarrierOrb);
+            return;
         }
-        else if (Matches(spawned, WallPaths.SageSegment,
-                     "Default__GameObject_Thorne_E_Wall_Segment_Fortifying_C"))
+
+        switch (wallActor)
         {
-            _segments[spawned.ActorNetGuid] = new SegmentState(spawned);
-        }
-        else if (Matches(spawned, WallPaths.VyseTrap, "Default__GameObject_Nox_WallTrap_C"))
-        {
-            _walls[spawned.ActorNetGuid] = new WallState(spawned, ValorantWallKind.VyseShear);
-        }
-        else if (Matches(spawned, WallPaths.VyseWall, "Default__GameObject_Nox_Wall_C"))
-        {
-            _activeVyseWalls[spawned.ActorNetGuid] = new ActiveVyseWallState(spawned);
+            case WallPaths.SageWall:
+                _walls[spawned.ActorNetGuid] = new WallState(spawned, ValorantWallKind.SageBarrierOrb);
+                break;
+            case WallPaths.SageSegment:
+                _segments[spawned.ActorNetGuid] = new SegmentState(spawned);
+                break;
+            case WallPaths.VyseTrap:
+                _walls[spawned.ActorNetGuid] = new WallState(spawned, ValorantWallKind.VyseShear);
+                break;
+            case WallPaths.VyseWall:
+                _activeVyseWalls[spawned.ActorNetGuid] = new ActiveVyseWallState(spawned);
+                break;
         }
     }
 
@@ -396,30 +405,13 @@ internal sealed class ValorantWallEventEnricher : IReplayEventSink
 
         var candidate = _walls.Values
             .Where(wall => wall.Kind == ValorantWallKind.VyseShear && wall.ActiveWallActorNetGuid is null)
-            .OrderBy(wall => DistanceSquared(wall.WallStart, start) + DistanceSquared(wall.WallEnd, end))
+            .OrderBy(wall => EndpointError(wall, start, end))
             .FirstOrDefault();
-        return candidate is not null &&
-               DistanceSquared(candidate.WallStart, start) + DistanceSquared(candidate.WallEnd, end) <= 1
-            ? candidate
-            : null;
+        return candidate is not null && EndpointError(candidate, start, end) <= 1 ? candidate : null;
     }
 
-    private static bool Matches(ActorSpawned spawned, string path, string archetype) =>
-        spawned.ArchetypePath == path || spawned.ArchetypePath == archetype ||
-        spawned.ReplicationClassPath == path || spawned.ActorPath == path;
-
-    private static double DistanceSquared(FVector? left, FVector? right)
-    {
-        if (left is not { } a || right is not { } b)
-        {
-            return double.MaxValue / 4;
-        }
-
-        var x = a.X - b.X;
-        var y = a.Y - b.Y;
-        var z = a.Z - b.Z;
-        return x * x + y * y + z * z;
-    }
+    private static double EndpointError(WallState wall, FVector? start, FVector? end) =>
+        FVectorDistance.Squared(wall.WallStart, start) + FVectorDistance.Squared(wall.WallEnd, end);
 
     private sealed class WallState(ActorSpawned spawn, ValorantWallKind kind)
     {

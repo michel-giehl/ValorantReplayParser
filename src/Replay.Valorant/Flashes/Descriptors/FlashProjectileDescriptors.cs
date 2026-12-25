@@ -3,58 +3,28 @@ using Replay.Models.Net;
 using Replay.Models.Unreal;
 using Replay.Unreal.Parsing;
 using Replay.Valorant.Descriptors;
+using Replay.Valorant.Descriptors.Agents;
 
 namespace Replay.Valorant.Flashes.Descriptors;
 
-public interface IFlashProjectilePayload
-{
-    FRepMovement? ReplicatedMovement { get; }
-    NetObjectReference? Owner { get; }
-    NetObjectReference? Instigator { get; }
-    bool HasDecoded(string propertyName);
-}
-
-public abstract class FlashProjectileDescriptor<TDescriptor> : ExportGroupDescriptor<TDescriptor>,
-    IFlashProjectilePayload
-    where TDescriptor : FlashProjectileDescriptor<TDescriptor>
-{
-    public override ExportCategory Categories => ExportCategory.Ability | ExportCategory.Effects;
-    public override ExportGroupKind Kind => ExportGroupKind.Actor;
-
-    public FRepMovement? ReplicatedMovement { get; set; }
-    public NetObjectReference? Owner { get; set; }
-    public NetObjectReference? Instigator { get; set; }
-
-    protected virtual ERotatorQuantization MovementRotationQuantization =>
-        ERotatorQuantization.ByteComponents;
-
-    protected override void Configure()
-    {
-        AddPropertyHandle(10, x => x.ReplicatedMovement, ExportCategory.Movement)
-            .ReplicatedMovement(MovementRotationQuantization);
-        AddPropertyHandle(11, x => x.Owner, ExportCategory.Ability).ObjectNetGuid();
-        AddPropertyHandle(13, x => x.Instigator, ExportCategory.Ability).ObjectNetGuid();
-    }
-}
-
-public sealed class SkyeFlashProjectileDescriptor : FlashProjectileDescriptor<SkyeFlashProjectileDescriptor>
+public sealed class SkyeFlashProjectileDescriptor : SparseAbilityProjectileDescriptor<SkyeFlashProjectileDescriptor>
 {
     public override string Path => FlashPaths.SkyeProjectile;
 }
 
 public sealed class KayoOverhandFlashProjectileDescriptor
-    : FlashProjectileDescriptor<KayoOverhandFlashProjectileDescriptor>
+    : SparseAbilityProjectileDescriptor<KayoOverhandFlashProjectileDescriptor>
 {
     public override string Path => FlashPaths.KayoOverhandProjectile;
 }
 
 public sealed class KayoUnderhandFlashProjectileDescriptor
-    : FlashProjectileDescriptor<KayoUnderhandFlashProjectileDescriptor>
+    : SparseAbilityProjectileDescriptor<KayoUnderhandFlashProjectileDescriptor>
 {
     public override string Path => FlashPaths.KayoUnderhandProjectile;
 }
 
-public sealed class BreachFlashProjectileDescriptor : FlashProjectileDescriptor<BreachFlashProjectileDescriptor>
+public sealed class BreachFlashProjectileDescriptor : SparseAbilityProjectileDescriptor<BreachFlashProjectileDescriptor>
 {
     public override string Path => FlashPaths.BreachProjectile;
 
@@ -79,24 +49,21 @@ public sealed class BreachFlashProjectileDescriptor : FlashProjectileDescriptor<
 }
 
 public sealed class PhoenixLeftFlashProjectileDescriptor
-    : FlashProjectileDescriptor<PhoenixLeftFlashProjectileDescriptor>
+    : SparseAbilityProjectileDescriptor<PhoenixLeftFlashProjectileDescriptor>
 {
     public override string Path => FlashPaths.PhoenixLeftProjectile;
 }
 
 public sealed class PhoenixRightFlashProjectileDescriptor
-    : FlashProjectileDescriptor<PhoenixRightFlashProjectileDescriptor>
+    : SparseAbilityProjectileDescriptor<PhoenixRightFlashProjectileDescriptor>
 {
     public override string Path => FlashPaths.PhoenixRightProjectile;
 }
 
 public sealed class YoruFlashProjectileDescriptor
-    : FlashProjectileDescriptor<YoruFlashProjectileDescriptor>
+    : SparseAbilityProjectileDescriptor<YoruFlashProjectileDescriptor>
 {
     public override string Path => FlashPaths.YoruProjectile;
-
-    protected override ERotatorQuantization MovementRotationQuantization =>
-        ERotatorQuantization.ByteComponents;
 }
 
 internal static class FlashProjectileClassNetCacheDescriptors

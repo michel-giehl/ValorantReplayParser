@@ -2,6 +2,7 @@ using Replay.Models.Descriptors;
 using Replay.Models.Net;
 using Replay.Unreal.Parsing;
 using Replay.Valorant.Descriptors;
+using Replay.Valorant.Descriptors.Agents;
 using Replay.Valorant.Descriptors.Agents.Mage;
 using Replay.Valorant.Descriptors.Agents.Phoenix;
 using Replay.Valorant.Descriptors.Agents.Sprinter;
@@ -68,7 +69,7 @@ public sealed class AbilityProjectileDescriptorTests
             Assert.That(descriptorType.GetProperty("Owner")!.GetValue(payload), Is.Null);
             Assert.That(descriptorType.GetProperty("Instigator")!.GetValue(payload), Is.Null);
             if (descriptorType.Name.Contains("Nearsight", StringComparison.Ordinal))
-                Assert.That(payload, Is.InstanceOf<INearsightProjectilePayload>());
+                Assert.That(payload, Is.InstanceOf<IAbilityProjectilePayload>());
         });
     }
 }

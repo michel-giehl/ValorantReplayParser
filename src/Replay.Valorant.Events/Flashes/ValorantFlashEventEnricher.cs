@@ -1,7 +1,7 @@
 using Replay.Encoding.Net;
-using Replay.Models.Descriptors;
 using Replay.Models.Events;
 using Replay.Models.Unreal;
+using Replay.Valorant.Events.Projectiles;
 using Replay.Valorant.Flashes.Descriptors;
 using BlindKey = (uint TargetCharacterNetGuid, uint BlindId, ulong? EffectId, int StartMovementTimeBits);
 using EffectFallbackKey = (uint TargetCharacterNetGuid, ulong? EffectId, uint ContextActorNetGuid, int StartMovementTimeBits, int DurationBits);
@@ -12,16 +12,28 @@ namespace Replay.Valorant.Events.Flashes;
 
 internal sealed class ValorantFlashEventEnricher : IReplayEventSink
 {
-    private const float DeferredExplosionSeconds = 0.05f;
     private const float UniqueBlindCandidateSeconds = 0.25f;
     private const float EffectFallbackDelaySeconds = 1f;
     private const string HushFlashWindupEffect = "FXC_Paprika_Q_Projectile_FlashWindup_C";
 
+    private static readonly SpawnClassMap<ValorantFlashKind> FlashKinds = new(
+        (FlashPaths.SkyeProjectile, ValorantFlashKind.SkyeGuidingLight),
+        (FlashPaths.KayoOverhandProjectile, ValorantFlashKind.KayoFlashDriveOverhand),
+        (FlashPaths.KayoUnderhandProjectile, ValorantFlashKind.KayoFlashDriveUnderhand),
+        (FlashPaths.BreachProjectile, ValorantFlashKind.BreachFlashpoint),
+        (FlashPaths.PhoenixLeftProjectile, ValorantFlashKind.PhoenixCurveballLeft),
+        (FlashPaths.PhoenixRightProjectile, ValorantFlashKind.PhoenixCurveballRight),
+        (FlashPaths.VyseFlashTrap, ValorantFlashKind.VyseArcRose),
+        (FlashPaths.YoruProjectile, ValorantFlashKind.YoruBlindside),
+        (FlashPaths.HushOverhandProjectile, ValorantFlashKind.HushFlashbulbOverhand),
+        (FlashPaths.HushUnderhandProjectile, ValorantFlashKind.HushFlashbulbUnderhand));
+    private static readonly SpawnClassMap<ValorantFlashKind> SourceKinds = new(
+        (FlashPaths.SkyeFlashSource, ValorantFlashKind.SkyeGuidingLight));
+
     private readonly IReplayEventSink _inner;
     private readonly NetGuidCache _netGuidCache;
-    private readonly Dictionary<uint, FlashState> _flashes = [];
-    private readonly Dictionary<uint, FlashState> _flashBySourceActor = [];
     private readonly PlayerIdentityTracker _players;
+    private readonly AbilityProjectileTracker<FlashState> _projectiles;
     private readonly HashSet<BlindKey> _emittedBlinds = [];
     private readonly HashSet<TargetEffectKey> _authoritativeTargetEffects = [];
     private readonly HashSet<TargetFlashKey> _authoritativeTargetFlashes = [];
@@ -33,6 +45,7 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
         _inner = inner;
         _netGuidCache = netGuidCache;
         _players = players;
+        _projectiles = new AbilityProjectileTracker<FlashState>(players, netGuidCache, EmitCast, EmitPathSample);
     }
 
     public void Emit(ReplayEvent replayEvent)
@@ -40,13 +53,11 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
         FlushDeferredExplosions(replayEvent.TimeSeconds);
         FlushEffectFallbacks(replayEvent.TimeSeconds, force: false);
 
+        _projectiles.Track(replayEvent);
         switch (replayEvent)
         {
             case ActorSpawned spawned:
                 TrackActorSpawned(spawned);
-                break;
-            case ActorClosed closed:
-                TrackActorClosed(closed);
                 break;
             case ExportGroupReceived exportGroup:
                 TrackExportGroup(exportGroup);
@@ -61,12 +72,12 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
 
     public void Complete()
     {
-        foreach (var state in _flashes.Values.OrderBy(flash => flash.Spawn.TimeSeconds))
+        foreach (var state in _projectiles.Projectiles.OrderBy(flash => flash.Spawn.TimeSeconds))
         {
-            EnsureCastEmitted(state);
-            if (!state.Exploded && !state.IsReusableSource && state.CloseTimeSeconds is not null)
+            _projectiles.EnsureCastReported(state);
+            if (!state.Exploded && !state.IsReusableSource && state.Closed is { } closed)
             {
-                EmitDeferredExplosion(state);
+                EmitDeferredExplosion(state, closed);
             }
         }
 
@@ -75,54 +86,22 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
 
     private void TrackActorSpawned(ActorSpawned spawned)
     {
-        if (TryResolveFlashKind(spawned, out var kind))
+        if (FlashKinds.TryResolve(spawned, out var kind))
         {
-            _flashes[spawned.ActorNetGuid] = new FlashState(spawned, kind);
-            return;
+            _projectiles.Add(new FlashState(spawned, kind));
         }
-
-        if (!IsSkyeFlashSource(spawned))
+        else if (SourceKinds.TryResolve(spawned, out var sourceKind))
         {
-            return;
+            _projectiles.TryAttachSource(spawned, flash => flash.Kind == sourceKind && !flash.Exploded, out _);
         }
-
-        var state = _flashes.Values
-            .Where(flash => flash.Kind == ValorantFlashKind.SkyeGuidingLight && !flash.Exploded)
-            .Where(flash => flash.CloseTimeSeconds is { } close &&
-                            Math.Abs(close - spawned.TimeSeconds) <= DeferredExplosionSeconds)
-            .OrderBy(flash => DistanceSquared(flash.LastLocation, spawned.Location))
-            .ThenByDescending(flash => flash.CloseTimeSeconds)
-            .FirstOrDefault();
-        if (state is null)
-        {
-            return;
-        }
-
-        state.SourceActorNetGuid = spawned.ActorNetGuid;
-        state.SourceSpawn = spawned;
-        _flashBySourceActor[spawned.ActorNetGuid] = state;
-    }
-
-    private void TrackActorClosed(ActorClosed closed)
-    {
-        if (!_flashes.TryGetValue(closed.ActorNetGuid, out var state) || state.Exploded)
-        {
-            return;
-        }
-
-        state.CloseTimeSeconds = closed.TimeSeconds;
-        state.ClosePacketId = closed.PacketId;
     }
 
     private void TrackExportGroup(ExportGroupReceived exportGroup)
     {
         switch (exportGroup.Payload)
         {
-            case IFlashProjectilePayload projectile:
-                TrackProjectile(exportGroup, projectile);
-                break;
-            case IFlashSourcePayload source:
-                TrackFlashSource(exportGroup.ActorNetGuid, source);
+            case BreachFlashProjectileDescriptor breach:
+                TrackBreachExit(exportGroup.ActorNetGuid, breach);
                 break;
             case BlindManagerComponentDescriptor blindManager:
                 TrackBlindManager(exportGroup, blindManager);
@@ -133,62 +112,21 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
         }
     }
 
-    private void TrackProjectile(ExportGroupReceived exportGroup, IFlashProjectilePayload projectile)
+    private void TrackBreachExit(uint actorNetGuid, BreachFlashProjectileDescriptor breach)
     {
-        if (!_flashes.TryGetValue(exportGroup.ActorNetGuid, out var state))
-        {
-            return;
-        }
-
-        if (projectile is BreachFlashProjectileDescriptor breach &&
+        if (_projectiles.TryGet(actorNetGuid, out var state) &&
             breach.HasDecoded(nameof(BreachFlashProjectileDescriptor.ExitLocation)) &&
             breach.ExitLocation is { } exit &&
             double.IsFinite(exit.X) && double.IsFinite(exit.Y) && double.IsFinite(exit.Z))
         {
             state.BreachExitLocation = exit;
         }
-
-        state.Owners = ActorOwnerReferences.Read(projectile).WithFallback(state.Owners);
-        EnsureCastEmitted(state);
-
-        if (!projectile.HasDecoded(nameof(IFlashProjectilePayload.ReplicatedMovement)) ||
-            projectile.ReplicatedMovement is not { } movement)
-        {
-            return;
-        }
-
-        state.LastLocation = movement.Location ?? state.LastLocation;
-        _inner.Emit(new ValorantFlashPathUpdated(
-            exportGroup.TimeSeconds,
-            exportGroup.PacketId,
-            state.ActorNetGuid,
-            state.Kind,
-            state.NextSampleIndex++,
-            ValorantFlashPathSampleSource.ReplicatedMovement,
-            movement.Location,
-            movement.Rotation,
-            movement.LinearVelocity,
-            movement.AngularVelocity,
-            movement.ServerFrame));
-    }
-
-    private void TrackFlashSource(uint sourceActorNetGuid, IFlashSourcePayload source)
-    {
-        if (!_flashes.TryGetValue(sourceActorNetGuid, out var state) &&
-            !_flashBySourceActor.TryGetValue(sourceActorNetGuid, out state))
-        {
-            return;
-        }
-
-        state.Owners = ActorOwnerReferences.Read(source).WithFallback(state.Owners);
-        _flashBySourceActor[sourceActorNetGuid] = state;
-        EnsureCastEmitted(state);
     }
 
     private void TrackRpc(RpcReceived rpc)
     {
         if (rpc.FunctionName == "MulticastStopProjectile" &&
-            _flashes.TryGetValue(rpc.ActorNetGuid, out var projectile))
+            _projectiles.TryGet(rpc.ActorNetGuid, out var projectile))
         {
             // Flashbulb stops where it was redirected and detonates when its windup ends.
             if (IsHush(projectile.Kind))
@@ -207,10 +145,10 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
 
         if (rpc.FunctionName == "Multicast Set Flash Duration" &&
             rpc.Payload is SkyeSetFlashDurationParameters duration &&
-            _flashBySourceActor.TryGetValue(rpc.ActorNetGuid, out var skyeFlash))
+            _projectiles.TryGetBySource(rpc.ActorNetGuid, out var skyeFlash))
         {
             skyeFlash.MaxFlashDurationSeconds = duration.MaxFlashDuration;
-            var source = skyeFlash.SourceSpawn;
+            var source = skyeFlash.Source;
             EmitExplosion(
                 skyeFlash,
                 source?.TimeSeconds ?? rpc.TimeSeconds,
@@ -220,7 +158,7 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
             return;
         }
 
-        if (_flashes.TryGetValue(rpc.ActorNetGuid, out var hush) && IsHush(hush.Kind))
+        if (_projectiles.TryGet(rpc.ActorNetGuid, out var hush) && IsHush(hush.Kind))
         {
             if (rpc.Payload is EffectManagerPlayContinuousParameters { EffectId: { } windupId } windup &&
                 windup.EffectContainerPath?.EndsWith(HushFlashWindupEffect, StringComparison.Ordinal) == true)
@@ -393,7 +331,7 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
                     hushState.LastLocation,
                     ValorantFlashExplosionEvidence.BlindObserved);
             }
-            else if (resolution.State is { } state && !state.Exploded && state.SourceSpawn is { } source)
+            else if (resolution.State is { } state && !state.Exploded && state.Source is { } source)
             {
                 EmitExplosion(
                     state,
@@ -451,7 +389,7 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
             return FlashResolution.Unresolved;
         }
 
-        var candidates = _flashes.Values
+        var candidates = _projectiles.Projectiles
             .Where(flash => MatchesKindFamily(flash.Kind, configKind.Value))
             .Where(flash => flash.ExplosionTimeSeconds is { } explosion &&
                             timeSeconds >= explosion &&
@@ -470,26 +408,14 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
             return FlashResolution.Unresolved;
         }
 
-        if (_flashes.TryGetValue(actorNetGuid.Value, out var projectile))
+        var (state, relation) = _projectiles.Resolve(actorNetGuid.Value);
+        return new FlashResolution(state, relation switch
         {
-            return new FlashResolution(projectile, ValorantFlashHitCorrelation.CausingProjectile);
-        }
-
-        if (_flashBySourceActor.TryGetValue(actorNetGuid.Value, out var source))
-        {
-            return new FlashResolution(source, ValorantFlashHitCorrelation.CausingFlashSource);
-        }
-
-        foreach (var outer in _netGuidCache.SelfAndOuters(actorNetGuid.Value).Skip(1))
-        {
-            if (_flashes.TryGetValue(outer, out var fromOuter) ||
-                _flashBySourceActor.TryGetValue(outer, out fromOuter))
-            {
-                return new FlashResolution(fromOuter, ValorantFlashHitCorrelation.CausingActorOuter);
-            }
-        }
-
-        return FlashResolution.Unresolved;
+            ProjectileRelation.Projectile => ValorantFlashHitCorrelation.CausingProjectile,
+            ProjectileRelation.Source => ValorantFlashHitCorrelation.CausingFlashSource,
+            ProjectileRelation.Outer => ValorantFlashHitCorrelation.CausingActorOuter,
+            _ => ValorantFlashHitCorrelation.Unresolved,
+        });
     }
 
     private void FlushEffectFallbacks(float currentTimeSeconds, bool force)
@@ -548,58 +474,51 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
         _ => null,
     };
 
-    private void EnsureCastEmitted(FlashState state)
-    {
-        if (state.CastEmitted)
-        {
-            return;
-        }
-
-        var caster = _players.ResolveCaster(state.Owners);
-        var player = _players.GetPlayer(caster);
+    private void EmitCast(FlashState state, ProjectileCast cast) =>
         _inner.Emit(new ValorantFlashCast(
             state.Spawn.TimeSeconds,
             state.Spawn.PacketId,
             state.ActorNetGuid,
             state.Kind,
-            caster,
-            player.PlayerStateNetGuid,
-            player.Subject,
+            cast.CasterCharacterNetGuid,
+            cast.Caster.PlayerStateNetGuid,
+            cast.Caster.Subject,
             state.Spawn.Location,
             state.Spawn.Rotation,
             state.Spawn.Velocity));
-        state.CastEmitted = true;
 
+    private void EmitPathSample(FlashState state, ProjectileSample sample) =>
         _inner.Emit(new ValorantFlashPathUpdated(
-            state.Spawn.TimeSeconds,
-            state.Spawn.PacketId,
+            sample.TimeSeconds,
+            sample.PacketId,
             state.ActorNetGuid,
             state.Kind,
-            state.NextSampleIndex++,
-            ValorantFlashPathSampleSource.SpawnTransform,
-            state.Spawn.Location,
-            state.Spawn.Rotation,
-            state.Spawn.Velocity,
-            null,
-            null));
-    }
+            sample.Index,
+            sample.IsSpawnTransform
+                ? ValorantFlashPathSampleSource.SpawnTransform
+                : ValorantFlashPathSampleSource.ReplicatedMovement,
+            sample.Location,
+            sample.Rotation,
+            sample.LinearVelocity,
+            sample.AngularVelocity,
+            sample.ServerFrame));
 
     private void FlushDeferredExplosions(float currentTimeSeconds)
     {
-        foreach (var state in _flashes.Values
-                     .Where(flash => !flash.Exploded &&
-                     !flash.IsReusableSource &&
-                     flash.CloseTimeSeconds is { } close &&
-                                     currentTimeSeconds - close > DeferredExplosionSeconds)
-                     .ToArray())
+        foreach (var state in _projectiles.Projectiles)
         {
-            EmitDeferredExplosion(state);
+            // A source actor can still replace the projectile while its spawn is within the match window.
+            if (!state.Exploded && !state.IsReusableSource && state.Closed is { } closed &&
+                currentTimeSeconds - closed.TimeSeconds > AbilityProjectileTracker<FlashState>.SourceMatchSeconds)
+            {
+                EmitDeferredExplosion(state, closed);
+            }
         }
     }
 
-    private void EmitDeferredExplosion(FlashState state)
+    private void EmitDeferredExplosion(FlashState state, ActorClosed closed)
     {
-        if (state.SourceSpawn is { } source)
+        if (state.Source is { } source)
         {
             EmitExplosion(
                 state,
@@ -612,8 +531,8 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
 
         EmitExplosion(
             state,
-            state.CloseTimeSeconds!.Value,
-            state.ClosePacketId,
+            closed.TimeSeconds,
+            closed.PacketId,
             state.LastLocation,
             ValorantFlashExplosionEvidence.ActorDestroyedFallback);
     }
@@ -630,7 +549,7 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
             return;
         }
 
-        EnsureCastEmitted(state);
+        _projectiles.EnsureCastReported(state);
         state.Exploded = true;
         state.ExplosionTimeSeconds = timeSeconds;
         // StopProjectile can precede the final movement sample. Breach's wall-exit
@@ -690,84 +609,12 @@ internal sealed class ValorantFlashEventEnricher : IReplayEventSink
         configKind is ValorantFlashKind.PhoenixCurveballLeft or ValorantFlashKind.PhoenixCurveballRight ||
         IsHush(candidate) && IsHush(configKind);
 
-    private static bool TryResolveFlashKind(ActorSpawned spawned, out ValorantFlashKind kind)
+    private sealed class FlashState(ActorSpawned spawn, ValorantFlashKind kind) : AbilityProjectile(spawn)
     {
-        foreach (var path in new[] { spawned.ArchetypePath, spawned.ReplicationClassPath, spawned.ActorPath })
-        {
-            ValorantFlashKind? resolved = path switch
-            {
-                FlashPaths.SkyeProjectile or "Default__Projectile_Guide_E_HawkFlash_C" =>
-                    ValorantFlashKind.SkyeGuidingLight,
-                FlashPaths.KayoOverhandProjectile or "Default__Projectile_C_Grenadier_Flash_C" =>
-                    ValorantFlashKind.KayoFlashDriveOverhand,
-                FlashPaths.KayoUnderhandProjectile or "Default__Projectile_C_Grenadier_Flash_Underhand_C" =>
-                    ValorantFlashKind.KayoFlashDriveUnderhand,
-                FlashPaths.BreachProjectile or "Default__Projectile_Breach_Q_ThroughWalls_Flash_C" =>
-                    ValorantFlashKind.BreachFlashpoint,
-                FlashPaths.PhoenixLeftProjectile or "Default__Projectile_Phoenix_E_FlareCurve_Synced_C" =>
-                    ValorantFlashKind.PhoenixCurveballLeft,
-                FlashPaths.PhoenixRightProjectile or "Default__Projectile_Phoenix_E_FlareCurve_Synced_Right_C" =>
-                    ValorantFlashKind.PhoenixCurveballRight,
-                FlashPaths.VyseFlashTrap or "Default__GameObject_Nox_StealthingTrap_Flash_2_C" =>
-                    ValorantFlashKind.VyseArcRose,
-                FlashPaths.YoruProjectile or "Default__Projectile_Stealth_Q_BounceFlash_C" =>
-                    ValorantFlashKind.YoruBlindside,
-                FlashPaths.HushOverhandProjectile or "Default__Projectile_Paprika_Q_RedirectFlash_C" =>
-                    ValorantFlashKind.HushFlashbulbOverhand,
-                FlashPaths.HushUnderhandProjectile or "Default__Projectile_Paprika_Q_RedirectFlash_Underhand_C" =>
-                    ValorantFlashKind.HushFlashbulbUnderhand,
-                _ => null,
-            };
-            if (resolved is { } value)
-            {
-                kind = value;
-                return true;
-            }
-        }
-
-        kind = default;
-        return false;
-    }
-
-    private static bool IsSkyeFlashSource(ActorSpawned spawned)
-    {
-        return spawned.ArchetypePath is FlashPaths.SkyeFlashSource or
-                   "Default__GameObject_Guide_E_HawkFlash_FlashSource_C" ||
-               spawned.ReplicationClassPath is FlashPaths.SkyeFlashSource or
-                   "Default__GameObject_Guide_E_HawkFlash_FlashSource_C" ||
-               spawned.ActorPath is FlashPaths.SkyeFlashSource or
-                   "Default__GameObject_Guide_E_HawkFlash_FlashSource_C";
-    }
-
-    private static double DistanceSquared(FVector? left, FVector? right)
-    {
-        if (left is not { } a || right is not { } b)
-        {
-            return double.MaxValue;
-        }
-
-        var x = a.X - b.X;
-        var y = a.Y - b.Y;
-        var z = a.Z - b.Z;
-        return x * x + y * y + z * z;
-    }
-
-    private sealed class FlashState(ActorSpawned spawn, ValorantFlashKind kind)
-    {
-        public ActorSpawned Spawn { get; } = spawn;
-        public uint ActorNetGuid => Spawn.ActorNetGuid;
         public ValorantFlashKind Kind { get; } = kind;
-        public ActorOwnerReferences Owners { get; set; }
-        public FVector? LastLocation { get; set; } = spawn.Location;
         public FVector? BreachExitLocation { get; set; }
-        public int NextSampleIndex { get; set; }
-        public bool CastEmitted { get; set; }
         public bool Exploded { get; set; }
         public float? ExplosionTimeSeconds { get; set; }
-        public float? CloseTimeSeconds { get; set; }
-        public int ClosePacketId { get; set; }
-        public uint? SourceActorNetGuid { get; set; }
-        public ActorSpawned? SourceSpawn { get; set; }
         public double? MaxFlashDurationSeconds { get; set; }
         public ulong? WindupEffectId { get; set; }
         public bool IsReusableSource => Kind == ValorantFlashKind.VyseArcRose;

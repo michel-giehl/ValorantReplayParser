@@ -10,12 +10,12 @@ namespace Replay.Valorant.Descriptors.Agents;
 
 /// <summary>Reusable sparse actor fields. Agent registrations select only fields present in their wire exports.
 /// Flash projectiles registered this way (Hush's Flashbulb) feed the flash enricher through
-/// <see cref="IFlashProjectilePayload"/>; it ignores every actor it did not spawn as a flash.</summary>
+/// <see cref="IAbilityProjectilePayload"/>; it ignores every actor it did not spawn as a flash.</summary>
 public sealed class AbilityActorDescriptor(
     string path,
     IReadOnlySet<string> exportedFields,
     ERotatorQuantization rotatorQuantization)
-    : ExportGroupDescriptor<AbilityActorDescriptor>, IFlashProjectilePayload
+    : ExportGroupDescriptor<AbilityActorDescriptor>, IAbilityProjectilePayload
 {
     public override string Path => path;
     public override ExportCategory Categories => ExportCategory.Ability | ExportCategory.Effects;
