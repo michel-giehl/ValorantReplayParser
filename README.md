@@ -242,7 +242,9 @@ Export replay events and movement as JSON:
 dotnet run --project "src\CliReader\CliReader.csproj" -- export "C:\path\to\replay.vrf" --output "C:\path\to\export"
 ```
 
-JSON schema version 9 writes decoded object references as `{"net_guid": 123, "path": "..."}` in payloads, diagnostic values, and shot fields. Unknown paths are null. Consumers of schema version 8 must update fields that previously contained a GUID number.
+JSON schema version 10 adds the `valorant_crosshair_updated`, `valorant_round_phase_changed` and `valorant_actor_owner_observed` events and the shot field `effect_container`. Every parser and enricher event is exported except `NetGuidExported`.
+
+Since schema version 9, the export writes decoded object references as `{"net_guid": 123, "path": "..."}` in payloads, diagnostic values, and shot fields. Unknown paths are null. Consumers of schema version 8 must update fields that previously contained a GUID number.
 
 Show the full command or subcommand help:
 

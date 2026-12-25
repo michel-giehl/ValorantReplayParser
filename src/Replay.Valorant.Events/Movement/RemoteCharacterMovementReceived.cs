@@ -3,11 +3,6 @@ using Replay.Valorant.Movement;
 
 namespace Replay.Valorant.Events.Movement;
 
-public interface IRemoteCharacterMovementSink
-{
-    void EmitRemoteCharacterMovement(RemoteCharacterMovementReceived movement);
-}
-
 public sealed record RemoteCharacterMovementReceived(
     float TimeSeconds,
     int PacketId,

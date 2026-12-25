@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using CliReader.JsonExport;
 using Replay.Models.Descriptors;
@@ -8,11 +9,15 @@ using Replay.Models.Replay;
 using Replay.Models.Results;
 using Replay.Models.Unreal;
 using Replay.Valorant.Combat;
+using Replay.Valorant.Crosshair;
 using Replay.Valorant.Events.Combat;
+using Replay.Valorant.Events.Crosshair;
 using Replay.Valorant.Events.Flashes;
 using Replay.Valorant.Events.Footsteps;
 using Replay.Valorant.Events.Movement;
 using Replay.Valorant.Events.Nearsights;
+using Replay.Valorant.Events.Ownership;
+using Replay.Valorant.Events.Rounds;
 using Replay.Valorant.Events.Walls;
 using Replay.Valorant.GameState;
 using Replay.Valorant.Movement;
@@ -100,7 +105,7 @@ public class ReplayExportTests
             Assert.Multiple(() =>
             {
                 Assert.That(sink.Statistics.EventCount, Is.EqualTo(1));
-                Assert.That(sink.Statistics.ValorantShotReceivedCount, Is.EqualTo(1));
+                Assert.That(sink.Statistics.CountOf<ValorantShotReceived>(), Is.EqualTo(1));
                 Assert.That(sink.Statistics.MovementCount, Is.Zero);
             });
         }
@@ -128,10 +133,74 @@ public class ReplayExportTests
             Assert.That(shot.GetProperty("firing_state").GetProperty("net_guid").GetUInt32(), Is.EqualTo(400));
             Assert.That(shot.GetProperty("firing_state").GetProperty("path").GetString(), Is.EqualTo("ZoomedFiringState"));
             Assert.That(shot.GetProperty("effect_equippable").GetProperty("net_guid").GetUInt32(), Is.EqualTo(500));
+            Assert.That(shot.GetProperty("effect_container").GetProperty("net_guid").GetUInt32(), Is.EqualTo(700));
             Assert.That(shot.GetProperty("equippable").GetProperty("net_guid").GetUInt32(), Is.EqualTo(500));
             Assert.That(shot.GetProperty("equippable").GetProperty("category").GetString(), Is.EqualTo("rifle"));
         });
         Assert.That(movement.ToArray(), Is.Empty);
+    }
+
+    [TestCaseSource(nameof(EventTypes))]
+    public void EventSink_WritesAndCountsEveryEventType(Type eventType)
+    {
+        using var events = new MemoryStream();
+        using var movement = new MemoryStream();
+        using var sink = CreateSink(events, movement);
+
+        sink.Emit((ReplayEvent)RuntimeHelpers.GetUninitializedObject(eventType));
+
+        using var document = ParseLines(events).Single();
+        var typeName = document.RootElement.GetProperty("type").GetString();
+        Assert.Multiple(() =>
+        {
+            Assert.That(typeName, Is.EqualTo(ReplayEventJsonWriter.TypeName(eventType)));
+            Assert.That(
+                document.RootElement.EnumerateObject().Take(3).Select(property => property.Name),
+                Is.EqualTo(new[] { "type", "time_ms", "packet_id" }));
+            Assert.That(document.RootElement.EnumerateObject().Select(property => property.Name), Is.Unique);
+            Assert.That(sink.Statistics.EventCounts, Has.One.EqualTo((typeName, 1)));
+            Assert.That(sink.Statistics.EventCount, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void EventSink_WritesOwnerRoundPhaseAndCrosshairEvents()
+    {
+        using var events = new MemoryStream();
+        using var movement = new MemoryStream();
+        using (var sink = CreateSink(events, movement))
+        {
+            sink.Emit(new ValorantActorOwnerObserved(1, 2, 100, new ActorOwnerReferences(5, null, 6)));
+            sink.Emit(new ValorantRoundPhaseChanged(1, 2, 100, ValorantRoundPhase.RoundLive));
+            sink.Emit(new ValorantCrosshairUpdated(
+                1, 2, 100, "jett", new CrosshairSettings { ProfileName = "Dot" }, 1, "Current"));
+        }
+
+        var documents = ParseLines(events);
+        var references = documents[0].RootElement.GetProperty("references");
+        var crosshair = documents[2].RootElement;
+        Assert.Multiple(() =>
+        {
+            Assert.That(references.GetRawText(), Is.EqualTo("""{"owner":5,"instigator":null,"creator":6}"""));
+            Assert.That(documents[1].RootElement.GetProperty("phase").GetString(), Is.EqualTo("round_live"));
+            Assert.That(crosshair.GetProperty("player_state_net_guid").GetUInt32(), Is.EqualTo(100));
+            Assert.That(crosshair.GetProperty("settings").GetProperty("ProfileName").GetString(), Is.EqualTo("Dot"));
+            Assert.That(crosshair.GetProperty("unmatched_leaf_count").GetInt32(), Is.EqualTo(1));
+        });
+        Dispose(documents);
+    }
+
+    [Test]
+    public void EventSink_LeavesNetGuidExportsOut()
+    {
+        using var events = new MemoryStream();
+        using var movement = new MemoryStream();
+        using var sink = CreateSink(events, movement);
+
+        sink.Emit(new NetGuidExported(1, 2, 100, "/Game/Actor", 0));
+
+        Assert.That(events.ToArray(), Is.Empty);
+        Assert.That(sink.Statistics.EventCount, Is.Zero);
     }
 
     [Test]
@@ -149,10 +218,10 @@ public class ReplayExportTests
             Assert.Multiple(() =>
             {
                 Assert.That(sink.Statistics.EventCount, Is.EqualTo(4));
-                Assert.That(sink.Statistics.ValorantFlashCastCount, Is.EqualTo(1));
-                Assert.That(sink.Statistics.ValorantFlashPathUpdatedCount, Is.EqualTo(1));
-                Assert.That(sink.Statistics.ValorantFlashExplodedCount, Is.EqualTo(1));
-                Assert.That(sink.Statistics.ValorantFlashPlayerHitCount, Is.EqualTo(1));
+                Assert.That(sink.Statistics.CountOf<ValorantFlashCast>(), Is.EqualTo(1));
+                Assert.That(sink.Statistics.CountOf<ValorantFlashPathUpdated>(), Is.EqualTo(1));
+                Assert.That(sink.Statistics.CountOf<ValorantFlashExploded>(), Is.EqualTo(1));
+                Assert.That(sink.Statistics.CountOf<ValorantFlashPlayerHit>(), Is.EqualTo(1));
             });
         }
 
@@ -203,11 +272,11 @@ public class ReplayExportTests
             Assert.Multiple(() =>
             {
                 Assert.That(sink.Statistics.EventCount, Is.EqualTo(5));
-                Assert.That(sink.Statistics.ValorantNearsightCastCount, Is.EqualTo(1));
-                Assert.That(sink.Statistics.ValorantNearsightPathUpdatedCount, Is.EqualTo(1));
-                Assert.That(sink.Statistics.ValorantNearsightActivatedCount, Is.EqualTo(1));
-                Assert.That(sink.Statistics.ValorantNearsightPlayerHitCount, Is.EqualTo(1));
-                Assert.That(sink.Statistics.ValorantNearsightPlayerEffectEndedCount, Is.EqualTo(1));
+                Assert.That(sink.Statistics.CountOf<ValorantNearsightCast>(), Is.EqualTo(1));
+                Assert.That(sink.Statistics.CountOf<ValorantNearsightPathUpdated>(), Is.EqualTo(1));
+                Assert.That(sink.Statistics.CountOf<ValorantNearsightActivated>(), Is.EqualTo(1));
+                Assert.That(sink.Statistics.CountOf<ValorantNearsightPlayerHit>(), Is.EqualTo(1));
+                Assert.That(sink.Statistics.CountOf<ValorantNearsightPlayerEffectEnded>(), Is.EqualTo(1));
             });
         }
 
@@ -252,11 +321,11 @@ public class ReplayExportTests
             Assert.Multiple(() =>
             {
                 Assert.That(sink.Statistics.EventCount, Is.EqualTo(5));
-                Assert.That(sink.Statistics.ValorantWallPlacedCount, Is.EqualTo(1));
-                Assert.That(sink.Statistics.ValorantWallSegmentSpawnedCount, Is.EqualTo(1));
-                Assert.That(sink.Statistics.ValorantWallActivatedCount, Is.EqualTo(1));
-                Assert.That(sink.Statistics.ValorantWallSegmentDestroyedCount, Is.EqualTo(1));
-                Assert.That(sink.Statistics.ValorantWallDestroyedCount, Is.EqualTo(1));
+                Assert.That(sink.Statistics.CountOf<ValorantWallPlaced>(), Is.EqualTo(1));
+                Assert.That(sink.Statistics.CountOf<ValorantWallSegmentSpawned>(), Is.EqualTo(1));
+                Assert.That(sink.Statistics.CountOf<ValorantWallActivated>(), Is.EqualTo(1));
+                Assert.That(sink.Statistics.CountOf<ValorantWallSegmentDestroyed>(), Is.EqualTo(1));
+                Assert.That(sink.Statistics.CountOf<ValorantWallDestroyed>(), Is.EqualTo(1));
             });
         }
 
@@ -292,7 +361,7 @@ public class ReplayExportTests
             sink.Emit(new ValorantFootstepReceived(1.5f, 4, 2, 6, 1, ValorantFootstepKind.JumpLand, 20, 30, "jett",
                 new FVector(1, 2, 3), new FRotator(0, 90, 0), 5, 1, 12.5f,
                 new NetObjectReference(99, "/Game/Characters/_Core/FXC_JumpLand.FXC_JumpLand_C")));
-            Assert.That(sink.Statistics.ValorantFootstepReceivedCount, Is.EqualTo(1));
+            Assert.That(sink.Statistics.CountOf<ValorantFootstepReceived>(), Is.EqualTo(1));
             Assert.That(sink.Statistics.EventCount, Is.EqualTo(1));
         }
 
@@ -385,7 +454,7 @@ public class ReplayExportTests
         {
             var move = Movement();
             var movementReceived = new RemoteCharacterMovementReceived(1.25f, 99, 100, 101, 7, 3, 1234, 4, move);
-            sink.EmitRemoteCharacterMovement(movementReceived);
+            sink.Emit(movementReceived);
         }
 
         var documents = ParseLines(movement);
@@ -464,7 +533,7 @@ public class ReplayExportTests
             var manifest = document.RootElement;
             Assert.Multiple(() =>
             {
-                Assert.That(manifest.GetProperty("schema_version").GetInt32(), Is.EqualTo(9));
+                Assert.That(manifest.GetProperty("schema_version").GetInt32(), Is.EqualTo(10));
                 Assert.That(manifest.GetProperty("source_sha256").GetString(), Has.Length.EqualTo(64));
                 Assert.That(manifest.GetProperty("replay_build").GetString(), Does.EndWith("release-13.01"));
                 Assert.That(manifest.GetProperty("duration_ms").GetInt32(), Is.EqualTo(60000));
@@ -517,6 +586,10 @@ public class ReplayExportTests
             Directory.Delete(directory, recursive: true);
         }
     }
+
+    /// <summary>Without export groups: an empty one is filtered, and other tests cover those with a payload.</summary>
+    private static IEnumerable<Type> EventTypes() =>
+        ReplayExportStatistics.ExportedEventTypes.Where(type => type != typeof(ExportGroupReceived));
 
     private static ReplayExportSink CreateSink(Stream events, Stream movement) =>
         new(
@@ -614,7 +687,8 @@ public class ReplayExportTests
                 EffectEquippable: new(500, null),
                 Equippable: new ValorantEquippable(500, "Vandal", ValorantEquippableCategory.Rifle, "/Game/Vandal"),
                 FireMode: ValorantShotFireMode.Alternate,
-                FireModeEvidence: "source:ZoomedFire"));
+                FireModeEvidence: "source:ZoomedFire",
+                EffectContainer: new(700, "/Game/FXC_Vandal")));
 
     private static ValorantFlashCast FlashCast() =>
         new(
