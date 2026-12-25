@@ -1,6 +1,7 @@
 using Replay.Encoding.Archives;
 using Replay.Models.Descriptors;
 using Replay.Models.Diagnostics;
+using Replay.Models.Replay;
 using Replay.Unreal.Parsing;
 using Replay.Valorant.Descriptors;
 
@@ -48,127 +49,72 @@ public enum AresRoundOutcome : byte
 internal sealed class AresRoundResultsDecoder : IFieldDecoder
 {
     internal const int MaxRoundCount = 128;
-    private const int MaxFieldsPerUpdate = 6;
-    private const int MaxFieldPayloadBits = 64 * 1024;
+    private static readonly RepLayoutArrayLimits Limits = new(
+        "RoundResults", MaxRoundCount, MaxFieldsPerElement: 6, MaxFieldBits: 64 * 1024);
+
     private readonly AresRoundResultHandles _handles;
+    private readonly IFieldDecoder _eliminatedTeams;
+    private readonly IFieldDecoder? _teamResults;
 
     public AresRoundResultsDecoder(AresRoundResultHandles handles)
     {
         _handles = handles;
+        _eliminatedTeams = RepLayoutArrayDecoders.DynamicArray(
+            new VersionedDefinition<ReplicatedObjectReference>(new(handles.EliminatedTeams + 1, "EliminatedTeams")));
+        _teamResults = handles.TeamResults is { } teamResults
+            ? RepLayoutArrayDecoders.DynamicArray(new VersionedDefinition<AresTeamRoundResult>(new(teamResults + 1)))
+            : null;
     }
 
     public DecodedFieldValue Decode(ref FieldDecodeContext context, FBitArchive archive)
     {
         if (archive.AtEnd) return DecodedFieldValue.FromObject(new AresRoundResultsUpdate(0, []));
 
-        var roundCount = ReadRoundCount(archive);
-        var results = ReadUpdates(archive, roundCount);
-        archive.EnsureFullyConsumed(nameof(AresRoundResultsDecoder));
-        return DecodedFieldValue.FromObject(new AresRoundResultsUpdate(roundCount, results));
-    }
-
-    private static int ReadRoundCount(FBitArchive archive)
-    {
-        var count = archive.ReadIntPacked();
-        if (count <= MaxRoundCount) return (int)count;
-
-        throw InvalidCount(archive, count, $"RoundResults declared {count} rounds; maximum is {MaxRoundCount}.");
-    }
-
-    private AresRoundResult[] ReadUpdates(FBitArchive archive, int roundCount)
-    {
+        var rounds = new RepLayoutArrayReader(archive, Limits);
         var results = new List<AresRoundResult>();
-        while (ReadUpdateIndex(archive, roundCount) is { } roundNumber)
+        while (rounds.TryReadElement(out var roundNumber))
         {
-            results.Add(ReadUpdate(archive, roundNumber));
+            var result = new AresRoundResult(roundNumber, null, null, null);
+            while (rounds.TryReadField(out var handle, out var field))
+            {
+                result = ReadField(ref context, field, handle, result);
+                field.EnsureFullyConsumed($"FAresRoundResult field {handle}");
+            }
+
+            results.Add(result);
         }
 
-        return results.ToArray();
+        archive.EnsureFullyConsumed(nameof(AresRoundResultsDecoder));
+        return DecodedFieldValue.FromObject(new AresRoundResultsUpdate(rounds.Count, results.ToArray()));
     }
 
-    private static int? ReadUpdateIndex(FBitArchive archive, int roundCount)
+    private AresRoundResult ReadField(
+        ref FieldDecodeContext context,
+        FBitArchive field,
+        uint handle,
+        AresRoundResult result)
     {
-        var encodedIndex = archive.ReadIntPacked();
-        if (encodedIndex == 0) return null;
-
-        var roundNumber = checked((int)encodedIndex - 1);
-        if (roundNumber < roundCount) return roundNumber;
-
-        throw InvalidCount(archive, encodedIndex, $"RoundResults update index {roundNumber} exceeds count {roundCount}.");
-    }
-
-    private AresRoundResult ReadUpdate(FBitArchive archive, int roundNumber)
-    {
-        var result = new AresRoundResult(roundNumber, null, null, null);
-        for (var fieldCount = 0; fieldCount <= MaxFieldsPerUpdate; fieldCount++)
+        if (handle == _handles.WinningTeam) return result with { WinningTeam = field.ReadFName() };
+        if (handle == _handles.WinningTeamRole) return result with { WinningTeamRole = (AresTeamRole)ReadEnum(field) };
+        if (handle == _handles.RoundResult) return result with { RoundResult = (AresRoundOutcome)ReadEnum(field) };
+        if (handle == _handles.WinningTeamMode) return result with { WinningTeamMode = ReadEnum(field) };
+        if (handle == _handles.EliminatedTeams)
         {
-            var encodedHandle = archive.ReadIntPacked();
-            if (encodedHandle == 0) return result;
-
-            if (fieldCount == MaxFieldsPerUpdate) throw TooManyFields(archive);
-            result = ReadField(archive, encodedHandle - 1, result);
+            return result with
+            {
+                EliminatedTeams = (ReplicatedObjectReference?[])_eliminatedTeams.Decode(ref context, field).ObjectValue!,
+            };
         }
 
-        throw TooManyFields(archive);
-    }
-
-    private AresRoundResult ReadField(FBitArchive archive, uint handle, AresRoundResult result)
-    {
-        using var field = ReadFieldPayload(archive);
-        if (handle == _handles.WinningTeam)
+        if (handle == _handles.TeamResults)
         {
-            result = result with { WinningTeam = field.ReadFName() };
-        }
-        else if (handle == _handles.WinningTeamRole)
-        {
-            result = result with { WinningTeamRole = (AresTeamRole)ReadEnum(field) };
-        }
-        else if (handle == _handles.RoundResult)
-        {
-            result = result with { RoundResult = (AresRoundOutcome)ReadEnum(field) };
-        }
-        else if (handle == _handles.EliminatedTeams)
-        {
-            var decoder = RepLayoutArrayDecoders.DynamicArray(
-                new Replay.Models.Replay.VersionedDefinition<ReplicatedObjectReference>(
-                    new(_handles.EliminatedTeams + 1, "EliminatedTeams")));
-            var context = new FieldDecodeContext();
-            result = result with { EliminatedTeams = (ReplicatedObjectReference?[])decoder.Decode(ref context, field).ObjectValue! };
-        }
-        else if (handle == _handles.WinningTeamMode)
-        {
-            result = result with { WinningTeamMode = ReadEnum(field) };
-        }
-        else if (handle == _handles.TeamResults)
-        {
-            var decoder = RepLayoutArrayDecoders.DynamicArray(
-                new Replay.Models.Replay.VersionedDefinition<AresTeamRoundResult>(new(handle + 1)));
-            var context = new FieldDecodeContext();
-            result = result with { TeamResults = (AresTeamRoundResult?[])decoder.Decode(ref context, field).ObjectValue! };
-        }
-        else
-        {
-            throw new UnsupportedRoundResultsLayoutException(handle);
+            return result with
+            {
+                TeamResults = (AresTeamRoundResult?[])_teamResults!.Decode(ref context, field).ObjectValue!,
+            };
         }
 
-        field.EnsureFullyConsumed($"FAresRoundResult field {handle}");
-        return result;
-    }
-
-    private static FBitArchive ReadFieldPayload(FBitArchive archive)
-    {
-        var bitCount = archive.ReadIntPacked();
-        if (bitCount <= MaxFieldPayloadBits && bitCount <= archive.BitsRemaining)
-        {
-            return archive.ReadSubArchive((int)bitCount);
-        }
-
-        throw new ArchiveReadException(
-            ArchiveErrorCode.InvalidBitCount,
-            nameof(AresRoundResultsDecoder),
-            archive.Position,
-            archive.Length,
-            bitCount);
+        throw new UnsupportedRoundResultsLayoutException(handle);
     }
 
     private static byte ReadEnum(FBitArchive archive)
@@ -185,18 +131,6 @@ internal sealed class AresRoundResultsDecoder : IFieldDecoder
             archive.Length,
             archive.BitsRemaining);
     }
-
-    private static ArchiveReadException TooManyFields(FBitArchive archive) =>
-        InvalidCount(archive, MaxFieldsPerUpdate + 1, "FAresRoundResult contains too many fields.");
-
-    private static ArchiveReadException InvalidCount(FBitArchive archive, long requested, string message) =>
-        new(
-            ArchiveErrorCode.InvalidCount,
-            nameof(AresRoundResultsDecoder),
-            archive.Position,
-            archive.Length,
-            requested,
-            message);
 }
 
 internal sealed class CompatibleAresRoundResultsDecoder : IFieldDecoder

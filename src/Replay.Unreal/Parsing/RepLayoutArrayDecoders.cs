@@ -6,7 +6,7 @@ namespace Replay.Unreal.Parsing;
 
 public static class RepLayoutArrayDecoders
 {
-    private const int MaxArrayElementCount = 64 * 1024;
+    private static readonly RepLayoutArrayLimits Limits = new("Dynamic array", 64 * 1024, MayEndEarly: true);
 
     public static IFieldDecoder DynamicArray<TElement>()
         where TElement : ExportGroupDescriptor<TElement>, new() =>
@@ -65,80 +65,22 @@ public static class RepLayoutArrayDecoders
 
         public DecodedFieldValue Decode(ref FieldDecodeContext context, FBitArchive archive)
         {
-            if (archive.AtEnd)
+            var array = new RepLayoutArrayReader(archive, Limits);
+            var elements = new TElement[array.Count];
+            while (array.TryReadElement(out var index))
             {
-                return DecodedFieldValue.FromObject(Array.Empty<TElement>());
+                elements[index] = _elementDecoder is { } primitiveDecoder
+                    ? DecodePrimitiveElement(primitiveDecoder, ref context, archive)
+                    : DecodeElement(ref context, ref array);
             }
 
-            var elementCount = archive.ReadIntPacked();
-            if (elementCount > MaxArrayElementCount)
+            // Some structured arrays are sent with one more zero after the one that ends them.
+            if (_descriptor is not null && archive.BitsRemaining == 8)
             {
-                throw new ArchiveReadException(
-                    ArchiveErrorCode.InvalidCount,
-                    nameof(DynamicArrayDecoder<TElement>),
-                    archive.Position,
-                    archive.Length,
-                    elementCount,
-                    $"Dynamic array declares {elementCount} elements; maximum is {MaxArrayElementCount}.");
-            }
-
-            var elements = new TElement[elementCount];
-
-            if (_elementDecoder is { } primitiveDecoder)
-            {
-                while (!archive.AtEnd)
-                {
-                    var encodedIndex = archive.ReadIntPacked();
-                    if (encodedIndex == 0)
-                    {
-                        break;
-                    }
-
-                    var index = checked(encodedIndex - 1);
-                    ValidateElementIndex(archive, index, elementCount);
-
-                    elements[index] = DecodePrimitiveElement(primitiveDecoder, ref context, archive);
-                }
-
-                return DecodedFieldValue.FromObject(elements);
-            }
-
-            while (!archive.AtEnd)
-            {
-                var encodedIndex = archive.ReadIntPacked();
-                if (encodedIndex == 0)
-                {
-                    if (archive.BitsRemaining == 8)
-                    {
-                        _ = archive.ReadIntPacked();
-                    }
-
-                    break;
-                }
-
-                var index = checked(encodedIndex - 1);
-                ValidateElementIndex(archive, index, elementCount);
-
-                var element = (TElement)_descriptor!.CreatePayloadInstance();
-                DecodeElement(element, ref context, archive);
-                elements[index] = element;
+                _ = archive.ReadIntPacked();
             }
 
             return DecodedFieldValue.FromObject(elements);
-        }
-
-        private static void ValidateElementIndex(FBitArchive archive, uint index, uint elementCount)
-        {
-            if (index >= elementCount)
-            {
-                throw new ArchiveReadException(
-                    ArchiveErrorCode.InvalidCount,
-                    nameof(DynamicArrayDecoder<TElement>),
-                    archive.Position,
-                    archive.Length,
-                    index,
-                    $"Dynamic array element index {index} is outside the declared count {elementCount}.");
-            }
         }
 
         private static TElement DecodePrimitiveElement(
@@ -158,35 +100,14 @@ public static class RepLayoutArrayDecoders
             return (TElement)assignmentValue!;
         }
 
-        private void DecodeElement(TElement element, ref FieldDecodeContext context, FBitArchive archive)
+        private TElement DecodeElement(ref FieldDecodeContext context, ref RepLayoutArrayReader array)
         {
-            while (!archive.AtEnd)
+            var element = (TElement)_descriptor!.CreatePayloadInstance();
+            while (array.TryReadField(out var handle, out var fieldPayload))
             {
-                var encodedHandle = archive.ReadIntPacked();
-                if (encodedHandle == 0)
-                {
-                    break;
-                }
+                if (fieldPayload.AtEnd) continue;
 
-                var handle = checked((int)(encodedHandle - 1));
-                var payloadBits = archive.ReadIntPacked();
-                if (payloadBits == 0)
-                {
-                    continue;
-                }
-
-                if (payloadBits > int.MaxValue || archive.BitsRemaining < payloadBits)
-                {
-                    throw new ArchiveReadException(
-                        ArchiveErrorCode.InvalidBitCount,
-                        nameof(DynamicArrayDecoder<TElement>),
-                        archive.Position,
-                        archive.Length,
-                        payloadBits);
-                }
-
-                var fieldPayload = archive.ReadSubArchive((int)payloadBits);
-                if ((uint)handle >= (uint)_fieldsByHandle.Length ||
+                if (handle >= (uint)_fieldsByHandle.Length ||
                     !_fieldsByHandle[handle].Enabled ||
                     _fieldsByHandle[handle].Decoder is not { } decoder)
                 {
@@ -210,6 +131,8 @@ public static class RepLayoutArrayDecoders
                 context.FieldName = previousFieldName;
                 context.Categories = previousCategories;
             }
+
+            return element;
         }
 
         private static FieldBinding[] CreateBindings(

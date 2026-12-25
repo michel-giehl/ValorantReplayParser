@@ -164,51 +164,6 @@ public class AresPlayerRoundInfoDecoderTests
         });
     }
 
-    [Test]
-    public void Decode_UnknownLayoutFallsBackAndReportsDiagnostic()
-    {
-        var writer = new BitWriter();
-        writer.WriteIntPacked(1);
-        writer.WriteIntPacked(1);
-        writer.WriteField(99, payload => payload.WriteBit(true));
-        writer.WriteIntPacked(0);
-        writer.WriteIntPacked(0);
-        var expectedData = writer.ToArray();
-        var archive = new BitArchiveReader(expectedData, writer.BitCount);
-        var bitCount = archive.BitLength;
-        var diagnostics = new ReplayDiagnosticCollector();
-        var context = new FieldDecodeContext
-        {
-            Diagnostics = diagnostics,
-            CurrentPacketId = 42,
-            CurrentTimeSeconds = 12.5f,
-            ChannelIndex = 7,
-            ExportGroupPath = "/Script/ShooterGame.OwnerExclusivePlayerInfo",
-            FieldName = "RoundInfos",
-        };
-
-        var value = new CompatibleAresPlayerRoundInfoDecoder().Decode(ref context, archive);
-        var raw = (ValorantRawPayload)value.ObjectValue!;
-        var diagnostic = diagnostics.Diagnostics.Single();
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(raw.TypeName, Is.EqualTo("TArray<FAresPlayerRoundInfo>"));
-            Assert.That(raw.BitCount, Is.EqualTo(bitCount));
-            Assert.That(raw.Data.ToArray(), Is.EqualTo(expectedData));
-            Assert.That(archive.AtEnd, Is.True);
-            Assert.That(diagnostics.Status, Is.EqualTo(ReplayReadStatus.CompletedWithWarnings));
-            Assert.That(diagnostics.TotalDiagnosticCount, Is.EqualTo(1));
-            Assert.That(diagnostic.Code, Is.EqualTo(ReplayDiagnosticCode.RawPayloadFallback));
-            Assert.That(diagnostic.Message, Does.Contain("field handle 99"));
-            Assert.That(diagnostic.PacketId, Is.EqualTo(42));
-            Assert.That(diagnostic.ChannelIndex, Is.EqualTo(7));
-            Assert.That(diagnostic.TimeSeconds, Is.EqualTo(12.5f));
-            Assert.That(diagnostic.ExportGroupPath, Is.EqualTo(context.ExportGroupPath));
-            Assert.That(diagnostic.FieldName, Is.EqualTo(context.FieldName));
-        });
-    }
-
     private static IFieldDecoder Decoder() =>
         (IFieldDecoder)ValorantDescriptors.CreateCatalog()
             .ExportGroupDescriptors

@@ -1,9 +1,7 @@
 using Replay.Encoding.Archives;
 using Replay.Models.Descriptors;
-using Replay.Models.Diagnostics;
 using Replay.Models.Errors;
 using Replay.Unreal.Parsing;
-using Replay.Valorant.Descriptors;
 
 namespace Replay.Valorant.GameState;
 
@@ -17,9 +15,9 @@ public sealed record AresPlayerRoundInfo(
 
 internal sealed class AresPlayerRoundInfoDecoder : IFieldDecoder
 {
-    private const int MaxRoundCount = 128;
-    private const int MaxFieldsPerUpdate = 5;
-    private const int MaxFieldPayloadBits = 64 * 1024;
+    private static readonly RepLayoutArrayLimits Limits = new(
+        "PlayerRoundInfo", MaxElements: 128, MaxFieldsPerElement: 5, MaxFieldBits: 64 * 1024);
+
     private const uint RoundNumberHandle = 40;
     private const uint StartOfRoundMoneyHandle = 41;
     private const uint StartOfRoundLoadoutValueHandle = 42;
@@ -30,162 +28,34 @@ internal sealed class AresPlayerRoundInfoDecoder : IFieldDecoder
     {
         if (archive.AtEnd) return DecodedFieldValue.FromObject(Array.Empty<AresPlayerRoundInfo>());
 
-        var infosCount = ReadRoundCount(archive);
-        var infos = ReadUpdates(archive, infosCount);
-        archive.EnsureFullyConsumed(nameof(AresPlayerRoundInfoDecoder));
-        return DecodedFieldValue.FromObject(infos);
-    }
-
-    private static int ReadRoundCount(FBitArchive archive)
-    {
-        var count = archive.ReadIntPacked();
-        if (count <= MaxRoundCount) return (int)count;
-
-        throw InvalidCount(archive, count, $"PlayerRoundInfo declared {count} rounds; maximum is {MaxRoundCount}.");
-    }
-
-    private static AresPlayerRoundInfo[] ReadUpdates(FBitArchive archive, int infosCount)
-    {
+        var rounds = new RepLayoutArrayReader(archive, Limits);
         var infos = new List<AresPlayerRoundInfo>();
-        while (ReadUpdateIndex(archive, infosCount) is { } index)
+        while (rounds.TryReadElement(out var index))
         {
-            infos.Add(ReadUpdate(archive, index));
-        }
-
-        return infos.ToArray();
-    }
-
-    private static int? ReadUpdateIndex(FBitArchive archive, int infosCount)
-    {
-        var encodedIndex = archive.ReadIntPacked();
-        if (encodedIndex == 0) return null;
-
-        var infoIndex = checked((int)encodedIndex - 1);
-        if (infoIndex < infosCount) return infoIndex;
-
-        throw InvalidCount(archive, encodedIndex, $"PlayerRoundInfo update index {infoIndex} exceeds count {infosCount}.");
-    }
-
-    private static AresPlayerRoundInfo ReadUpdate(FBitArchive archive, int index)
-    {
-        int? roundNumber = null;
-        int? startOfRoundMoney = null;
-        int? startOfRoundLoadoutValue = null;
-        int? endOfRoundMoney = null;
-        int? endOfRoundLoadoutValue = null;
-
-        for (var fieldCount = 0; fieldCount <= MaxFieldsPerUpdate; fieldCount++)
-        {
-            var encodedHandle = archive.ReadIntPacked();
-            if (encodedHandle == 0)
+            var info = new AresPlayerRoundInfo(index, null, null, null, null, null);
+            while (rounds.TryReadField(out var handle, out var field))
             {
-                return new AresPlayerRoundInfo(index, roundNumber, startOfRoundMoney, startOfRoundLoadoutValue, endOfRoundMoney, endOfRoundLoadoutValue);
+                info = ReadField(field, handle, info);
+                field.EnsureFullyConsumed($"FAresPlayerRoundInfo field {handle}");
             }
 
-            if (fieldCount == MaxFieldsPerUpdate) throw TooManyFields(archive);
-            ReadField(archive, encodedHandle - 1, ref roundNumber, ref startOfRoundMoney, ref startOfRoundLoadoutValue, ref endOfRoundMoney, ref endOfRoundLoadoutValue);
+            infos.Add(info);
         }
 
-        throw TooManyFields(archive);
+        archive.EnsureFullyConsumed(nameof(AresPlayerRoundInfoDecoder));
+        return DecodedFieldValue.FromObject(infos.ToArray());
     }
 
-    private static void ReadField(
-        FBitArchive archive,
-        uint handle,
-        ref int? roundNumber,
-        ref int? startOfRoundMoney,
-        ref int? startOfRoundLoadoutValue,
-        ref int? endOfRoundMoney,
-        ref int? endOfRoundLoadoutValue)
-    {
-        using var field = ReadFieldPayload(archive);
-        switch (handle)
+    private static AresPlayerRoundInfo ReadField(FBitArchive field, uint handle, AresPlayerRoundInfo info) =>
+        handle switch
         {
-            case RoundNumberHandle:
-                roundNumber = field.ReadInt32();
-                break;
-            case StartOfRoundMoneyHandle:
-                startOfRoundMoney = field.ReadInt32();
-                break;
-            case StartOfRoundLoadoutValueHandle:
-                startOfRoundLoadoutValue = field.ReadInt32();
-                break;
-            case EndOfRoundMoneyHandle:
-                endOfRoundMoney = field.ReadInt32();
-                break;
-            case EndOfRoundLoadoutValueHandle:
-                endOfRoundLoadoutValue = field.ReadInt32();
-                break;
-            default:
-                throw new UnsupportedPlayerRoundInfoLayoutException(handle);
-        }
-
-        field.EnsureFullyConsumed($"FAresPlayerRoundInfo field {handle}");
-    }
-
-    private static FBitArchive ReadFieldPayload(FBitArchive archive)
-    {
-        var bitCount = archive.ReadIntPacked();
-        if (bitCount <= MaxFieldPayloadBits && bitCount <= archive.BitsRemaining)
-        {
-            return archive.ReadSubArchive((int)bitCount);
-        }
-
-        throw new ArchiveReadException(
-            ArchiveErrorCode.InvalidBitCount,
-            nameof(AresPlayerRoundInfoDecoder),
-            archive.Position,
-            archive.Length,
-            bitCount);
-    }
-
-
-    private static ArchiveReadException TooManyFields(FBitArchive archive) =>
-        InvalidCount(archive, MaxFieldsPerUpdate + 1, "FAresPlayerRoundInfo contains too many fields.");
-
-    private static ArchiveReadException InvalidCount(FBitArchive archive, long requested, string message) =>
-        new(
-            ArchiveErrorCode.InvalidCount,
-            nameof(AresPlayerRoundInfoDecoder),
-            archive.Position,
-            archive.Length,
-            requested,
-            message);
-}
-
-internal sealed class CompatibleAresPlayerRoundInfoDecoder : IFieldDecoder
-{
-    private readonly AresPlayerRoundInfoDecoder _release1301 = new();
-
-    public DecodedFieldValue Decode(ref FieldDecodeContext context, FBitArchive archive)
-    {
-        string? fallbackReason;
-        using (var checkpoint = archive.CreateCheckpoint())
-        {
-            try
-            {
-                var value = _release1301.Decode(ref context, archive);
-                checkpoint.Commit();
-                return value;
-            }
-            catch (UnsupportedPlayerRoundInfoLayoutException exception)
-            {
-                fallbackReason = exception.Message;
-            }
-        }
-
-        var bitCount = checked((int)archive.BitsRemaining);
-        var data = archive.ReadBits(bitCount);
-        context.Diagnostics?.Add(new ReplayDiagnostic(
-            ReplayDiagnosticCode.RawPayloadFallback,
-            $"Field '{context.FieldName}' fell back to raw payload: {fallbackReason}",
-            context.CurrentPacketId,
-            context.ChannelIndex,
-            context.CurrentTimeSeconds,
-            context.ExportGroupPath,
-            context.FieldName));
-        return DecodedFieldValue.FromObject(new ValorantRawPayload("TArray<FAresPlayerRoundInfo>", bitCount, data));
-    }
+            RoundNumberHandle => info with { RoundNumber = field.ReadInt32() },
+            StartOfRoundMoneyHandle => info with { StartOfRoundMoney = field.ReadInt32() },
+            StartOfRoundLoadoutValueHandle => info with { StartOfRoundLoadoutValue = field.ReadInt32() },
+            EndOfRoundMoneyHandle => info with { EndOfRoundMoney = field.ReadInt32() },
+            EndOfRoundLoadoutValueHandle => info with { EndOfRoundLoadoutValue = field.ReadInt32() },
+            _ => throw new UnsupportedPlayerRoundInfoLayoutException(handle),
+        };
 }
 
 internal sealed class UnsupportedPlayerRoundInfoLayoutException(uint handle)
