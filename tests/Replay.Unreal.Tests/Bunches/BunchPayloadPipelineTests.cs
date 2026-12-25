@@ -41,7 +41,6 @@ public class BunchPayloadPipelineTests
         {
             Assert.That(stats.BunchCount, Is.EqualTo(1));
             Assert.That(stats.PayloadBunchCount, Is.EqualTo(0));
-            Assert.That(stats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -69,7 +68,6 @@ public class BunchPayloadPipelineTests
             Assert.That(stats.ContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.ActorContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.ContentPayloadBitsSkipped, Is.EqualTo(8));
-            Assert.That(stats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -256,7 +254,6 @@ public class BunchPayloadPipelineTests
             Assert.That(state.ActorNetGuid.Value, Is.EqualTo(StaticTestNetGuid));
             Assert.That(state.ArchetypeNetGuid.IsValid, Is.False);
             Assert.That(context.BunchPayloadStats.ContentBlockCount, Is.EqualTo(1));
-            Assert.That(context.BunchPayloadStats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -285,9 +282,6 @@ public class BunchPayloadPipelineTests
             Assert.That(stats.ContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.ActorContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.ContentPayloadBitsSkipped, Is.EqualTo(8));
-            Assert.That(stats.DynamicOpenPayloadBunchCount, Is.EqualTo(0));
-            Assert.That(stats.DynamicOpenPayloadBitsSkipped, Is.EqualTo(0));
-            Assert.That(stats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -323,7 +317,6 @@ public class BunchPayloadPipelineTests
             Assert.That(stats.ContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.ActorContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.ContentPayloadBitsSkipped, Is.EqualTo(8));
-            Assert.That(stats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -356,7 +349,6 @@ public class BunchPayloadPipelineTests
             Assert.That(stats.ContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.ActorContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.ContentPayloadBitsSkipped, Is.EqualTo(8));
-            Assert.That(stats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -516,7 +508,6 @@ public class BunchPayloadPipelineTests
             Assert.That(closedChannel.IsDormant, Is.EqualTo(closeReason == ChannelCloseReason.Dormancy));
             Assert.That(context.BunchPayloadStats.ContentBlockCount, Is.EqualTo(0));
             Assert.That(context.BunchPayloadStats.ContentPayloadBitsSkipped, Is.EqualTo(0));
-            Assert.That(context.BunchPayloadStats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -545,7 +536,6 @@ public class BunchPayloadPipelineTests
             Assert.That(stats.ActorContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.SubobjectContentBlockCount, Is.EqualTo(0));
             Assert.That(stats.ContentPayloadBitsSkipped, Is.EqualTo(16));
-            Assert.That(stats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -579,7 +569,6 @@ public class BunchPayloadPipelineTests
         {
             Assert.That(context.BunchPayloadStats.RepLayoutContentBlockCount, Is.EqualTo(1));
             Assert.That(context.BunchPayloadStats.ContentPayloadBitsParsed, Is.EqualTo(contentBits.BitCount));
-            Assert.That(context.BunchPayloadStats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -616,7 +605,6 @@ public class BunchPayloadPipelineTests
             Assert.That(channel.ArchetypePath, Is.EqualTo("Default__Test_C"));
             Assert.That(channel.ReplicationClassPath, Is.EqualTo(TestPath));
             Assert.That(context.BunchPayloadStats.ContentPayloadBitsSkipped, Is.EqualTo(0));
-            Assert.That(context.BunchPayloadStats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -729,7 +717,6 @@ public class BunchPayloadPipelineTests
             Assert.That(stats.ActorContentBlockCount, Is.EqualTo(2));
             Assert.That(stats.DeletedContentBlockCount, Is.EqualTo(1));
             Assert.That(stats.ContentPayloadBitsSkipped, Is.EqualTo(12));
-            Assert.That(stats.MalformedPayloadCount, Is.EqualTo(0));
         });
     }
 
@@ -757,7 +744,6 @@ public class BunchPayloadPipelineTests
             Assert.That(exception!.InnerException, Is.TypeOf<ArchiveReadException>());
             Assert.That(exception.Message, Does.Contain("packet 0"));
             Assert.That(exception.Message, Does.Contain("channel 10"));
-            Assert.That(stats.MalformedPayloadCount, Is.Zero);
         });
     }
 
@@ -785,8 +771,6 @@ public class BunchPayloadPipelineTests
         Assert.Multiple(() =>
         {
             Assert.That(exception!.InnerException, Is.TypeOf<ArchiveReadException>());
-            Assert.That(context.BunchPayloadStats.MalformedPayloadCount, Is.Zero);
-            Assert.That(context.BunchPayloadStats.MalformedContentBlockCount, Is.Zero);
             Assert.That(eventSink.Events, Is.Empty);
         });
     }

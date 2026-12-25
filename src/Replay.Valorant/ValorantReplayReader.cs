@@ -339,21 +339,13 @@ public sealed class ValorantReplayReader
         stats.ActorChannelOpenCount,
         stats.ActorChannelCloseCount,
         stats.ActorSerializeNewActorCount,
-        stats.DynamicOpenPayloadBunchCount,
-        stats.DynamicOpenPayloadBitsSkipped,
         stats.ContentBlockCount,
         stats.ActorContentBlockCount,
         stats.SubobjectContentBlockCount,
         stats.DeletedContentBlockCount,
         stats.RepLayoutContentBlockCount,
         stats.ContentPayloadBitsSkipped,
-        stats.ContentPayloadBitsParsed,
-        stats.MalformedPayloadCount,
-        stats.MalformedPayloadExceptionCount,
-        stats.MalformedMustBeMappedGuidCount,
-        stats.MalformedActorOpenCount,
-        stats.MalformedContentBlockCount,
-        stats.TrailingPayloadCount);
+        stats.ContentPayloadBitsParsed);
 
     private static ValorantReplayMetadata CloneMetadata(ValorantReplayMetadata metadata)
     {

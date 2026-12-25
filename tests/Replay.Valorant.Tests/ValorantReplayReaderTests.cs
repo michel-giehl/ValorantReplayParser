@@ -643,6 +643,14 @@ public class ValorantReplayReaderTests
         bytes.WriteUInt32(d);
     }
 
+    /// <summary>Skips replay data, for tests of what surrounds it.</summary>
+    private sealed class NoOpReplayDataChunkHandler : IReplayDataChunkHandler
+    {
+        public void Handle(ReplayReaderContext context, FBinaryArchive replayDataArchive)
+        {
+        }
+    }
+
     private sealed class FakeOodleDecompressor : IOodleDecompressor
     {
         private readonly Queue<byte[]> _outputs;

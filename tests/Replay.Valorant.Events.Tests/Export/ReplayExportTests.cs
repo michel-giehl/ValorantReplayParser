@@ -503,7 +503,7 @@ public class ReplayExportTests
                     null),
                 new ReplayPacketStatistics(0, 0, 0, 0, 0, 0, 0, 0),
                 new ReplayBunchStatistics(
-                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
                 ReplayReadStatus.CompletedWithWarnings,
                 [new ReplayDiagnostic(ReplayDiagnosticCode.PartialSequenceError, "Discarded mismatched continuation.", 4, 9, 12.5f)],
                 1,

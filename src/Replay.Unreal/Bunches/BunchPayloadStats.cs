@@ -14,8 +14,6 @@ internal sealed class BunchPayloadStats
     public int ActorChannelOpenCount { get; set; }
     public int ActorChannelCloseCount { get; set; }
     public int ActorSerializeNewActorCount { get; set; }
-    public int DynamicOpenPayloadBunchCount { get; set; }
-    public long DynamicOpenPayloadBitsSkipped { get; set; }
     public int ContentBlockCount { get; set; }
     public int ActorContentBlockCount { get; set; }
     public int SubobjectContentBlockCount { get; set; }
@@ -23,10 +21,4 @@ internal sealed class BunchPayloadStats
     public int RepLayoutContentBlockCount { get; set; }
     public long ContentPayloadBitsSkipped { get; set; }
     public long ContentPayloadBitsParsed { get; set; }
-    public int MalformedPayloadCount { get; set; }
-    public int MalformedPayloadExceptionCount { get; set; }
-    public int MalformedMustBeMappedGuidCount { get; set; }
-    public int MalformedActorOpenCount { get; set; }
-    public int MalformedContentBlockCount { get; set; }
-    public int TrailingPayloadCount { get; set; }
 }

@@ -34,7 +34,6 @@ public class InventoryEconomyIntegrationTests
         Assert.Multiple(() =>
         {
             Assert.That(result.PacketStats.MalformedPacketCount, Is.Zero);
-            Assert.That(result.BunchPayloadStats.MalformedPayloadCount, Is.Zero);
             Assert.That(result.Diagnostics.Any(x => x.Code == ReplayDiagnosticCode.RawPayloadFallback &&
                 x.ExportGroupPath is "/Script/ShooterGame.AresInventory" or "/Script/ShooterGame.MultiItemSlot" or
                     "/Script/ShooterGame.OwnerExclusivePlayerInfo"), Is.False);

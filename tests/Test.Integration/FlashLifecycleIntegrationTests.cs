@@ -90,7 +90,6 @@ public class FlashLifecycleIntegrationTests
                                       hit.TargetCharacterNetGuid == castsByFlash[flash].CasterCharacterNetGuid),
                 Is.True);
             Assert.That(context.PacketStats.MalformedPacketCount, Is.Zero);
-            Assert.That(context.BunchPayloadStats.MalformedPayloadCount, Is.Zero);
             Assert.That(context.PacketStats.PartialErrorCount, Is.Zero);
         });
 
@@ -195,7 +194,6 @@ public class FlashLifecycleIntegrationTests
             Assert.That(hits.Any(hit => hit.TargetCharacterNetGuid == 826), Is.False);
             Assert.That(hits.All(hit => hit.TargetCharacterNetGuid is 146 or 458), Is.True);
             Assert.That(context.PacketStats.MalformedPacketCount, Is.Zero);
-            Assert.That(context.BunchPayloadStats.MalformedPayloadCount, Is.Zero);
             Assert.That(context.PacketStats.PartialErrorCount, Is.Zero);
         });
 
